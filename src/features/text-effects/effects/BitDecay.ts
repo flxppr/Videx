@@ -4,11 +4,11 @@
  * File: BitDecay.ts
  */
 
-import { BaseEffectConfig, TextEffectDefinition } from "../types/types";
+import { TextEffectDefinition } from "../types/types";
 
 const className = "BitDecayEngine";
 
-export interface BitDecayConfig extends BaseEffectConfig {
+export interface BitDecayConfig {
   width: number;
   height: number;
   text: string;
@@ -51,6 +51,15 @@ export interface BitDecayConfig extends BaseEffectConfig {
   panelStrokeWidth?: number;
   textPosX?: "left" | "center" | "right";
   textPosY?: "top" | "middle" | "bottom";
+  glowLayers?: Array<{
+    enabled: boolean;
+    color: string;
+    blur: number;
+    opacity: number;
+    type: "outer" | "inner";
+    strength?: number;
+    spread?: number;
+  }>;
 }
 
 export class BitDecayEngine {
@@ -110,48 +119,35 @@ export class BitDecayEngine {
       panelStrokeWidth: 2,
       textPosX: "center",
       textPosY: "middle",
-      glowLayers: [],
+      glowLayers: [
+        {
+          enabled: false,
+          color: "#7C6FFF",
+          blur: 20,
+          opacity: 80,
+          type: "outer",
+        },
+        {
+          enabled: false,
+          color: "#FF007C",
+          blur: 40,
+          opacity: 60,
+          type: "outer",
+        },
+        {
+          enabled: false,
+          color: "#00F0FF",
+          blur: 60,
+          opacity: 40,
+          type: "outer",
+        },
+      ],
     };
-
-    // Glow layers (separate assignment to avoid deep merge complexity)
-    const glowLayersVal: Array<{
-      enabled: boolean;
-      color: string;
-      blur: number;
-      opacity: number;
-      type: "inner" | "outer";
-      strength?: number;
-      spread?: number;
-    }> = [
-      {
-        enabled: false,
-        color: "#7C6FFF",
-        blur: 20,
-        opacity: 80,
-        type: "outer",
-      },
-      {
-        enabled: false,
-        color: "#FF007C",
-        blur: 40,
-        opacity: 60,
-        type: "outer",
-      },
-      {
-        enabled: false,
-        color: "#00F0FF",
-        blur: 60,
-        opacity: 40,
-        type: "outer",
-      },
-    ];
 
     this.cfg = {
       ...defaults,
       ...config,
     };
-    // Assign glow layers: prefer incoming config (from registry bridge), fallback to studio defaults
-    this.cfg.glowLayers = config.glowLayers || glowLayersVal;
   }
 
   // Satisfies standard Clypra text engine contract - For animated text effects, increments dynamic timelines
