@@ -13,6 +13,7 @@ import {
   ENTRANCE_PRESETS,
   EXIT_PRESETS,
   createDefaultAnimation,
+  compileTextAnimationKeyframes,
 } from "@/lib/text/textAnimation";
 import { PropertySlider } from "./primitives/PropertySlider";
 import { PropertySelect } from "./primitives/PropertySelect";
@@ -21,6 +22,8 @@ interface TextAnimationControlsProps {
   clip: TextClip;
   handleUpdate: (key: string, value: any) => void;
   handleUpdateMultiple: (fields: Record<string, any>) => void;
+  canvasWidth?: number;
+  canvasHeight?: number;
 }
 
 const EASING_OPTIONS = [
@@ -32,17 +35,49 @@ const EASING_OPTIONS = [
 
 export const TextAnimationControls: React.FC<TextAnimationControlsProps> = ({
   clip,
-  handleUpdate,
+  handleUpdateMultiple,
+  canvasWidth = 1920,
+  canvasHeight = 1080,
 }) => {
+  const updateAnimations = useCallback(
+    (
+      entranceAnimation: TextAnimation | undefined,
+      exitAnimation: TextAnimation | undefined,
+    ) => {
+      const keyframeEntrance = entranceAnimation
+        ? { ...entranceAnimation, keyframeDriven: true }
+        : undefined;
+      const keyframeExit = exitAnimation
+        ? { ...exitAnimation, keyframeDriven: true }
+        : undefined;
+      const visualKeyframes = compileTextAnimationKeyframes(
+        clip,
+        keyframeEntrance,
+        keyframeExit,
+        canvasWidth,
+        canvasHeight,
+      );
+      handleUpdateMultiple({
+        entranceAnimation: keyframeEntrance,
+        exitAnimation: keyframeExit,
+        visualKeyframes,
+      });
+    },
+    [clip, canvasWidth, canvasHeight, handleUpdateMultiple],
+  );
+
   const handleEntranceChange = useCallback(
     (type: string) => {
       const animation =
         type === "none"
           ? undefined
-          : createDefaultAnimation(type as TextAnimation["type"]);
-      handleUpdate("entranceAnimation", animation);
+          : {
+              ...createDefaultAnimation(type as TextAnimation["type"]),
+              keyframeDriven: true,
+            };
+      updateAnimations(animation, clip.exitAnimation);
     },
-    [handleUpdate],
+    [clip.exitAnimation, updateAnimations],
   );
 
   const handleExitChange = useCallback(
@@ -50,58 +85,65 @@ export const TextAnimationControls: React.FC<TextAnimationControlsProps> = ({
       const animation =
         type === "none"
           ? undefined
-          : createDefaultAnimation(type as TextAnimation["type"]);
-      handleUpdate("exitAnimation", animation);
+          : {
+              ...createDefaultAnimation(type as TextAnimation["type"]),
+              keyframeDriven: true,
+            };
+      updateAnimations(clip.entranceAnimation, animation);
     },
-    [handleUpdate],
+    [clip.entranceAnimation, updateAnimations],
   );
 
   const handleEntranceDurationChange = useCallback(
     (duration: number) => {
       if (clip.entranceAnimation) {
-        handleUpdate("entranceAnimation", {
+        updateAnimations({
           ...clip.entranceAnimation,
           duration: Math.max(0.1, Math.min(duration, clip.duration / 2)),
-        });
+          keyframeDriven: true,
+        }, clip.exitAnimation);
       }
     },
-    [clip.entranceAnimation, clip.duration, handleUpdate],
+    [clip.entranceAnimation, clip.exitAnimation, clip.duration, updateAnimations],
   );
 
   const handleExitDurationChange = useCallback(
     (duration: number) => {
       if (clip.exitAnimation) {
-        handleUpdate("exitAnimation", {
+        updateAnimations(clip.entranceAnimation, {
           ...clip.exitAnimation,
           duration: Math.max(0.1, Math.min(duration, clip.duration / 2)),
+          keyframeDriven: true,
         });
       }
     },
-    [clip.exitAnimation, clip.duration, handleUpdate],
+    [clip.entranceAnimation, clip.exitAnimation, clip.duration, updateAnimations],
   );
 
   const handleEntranceEasingChange = useCallback(
     (easing: string) => {
       if (clip.entranceAnimation) {
-        handleUpdate("entranceAnimation", {
+        updateAnimations({
           ...clip.entranceAnimation,
           easing: easing as TextAnimation["easing"],
-        });
+          keyframeDriven: true,
+        }, clip.exitAnimation);
       }
     },
-    [clip.entranceAnimation, handleUpdate],
+    [clip.entranceAnimation, clip.exitAnimation, updateAnimations],
   );
 
   const handleExitEasingChange = useCallback(
     (easing: string) => {
       if (clip.exitAnimation) {
-        handleUpdate("exitAnimation", {
+        updateAnimations(clip.entranceAnimation, {
           ...clip.exitAnimation,
           easing: easing as TextAnimation["easing"],
+          keyframeDriven: true,
         });
       }
     },
-    [clip.exitAnimation, handleUpdate],
+    [clip.entranceAnimation, clip.exitAnimation, updateAnimations],
   );
 
   const entranceOptions = ENTRANCE_PRESETS.map((p) => ({

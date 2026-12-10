@@ -11,15 +11,26 @@ import {
   TrendingUp,
   Route,
   Aperture,
+  Trash2,
 } from "lucide-react";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
-import { getPlaybackClock } from "@/hooks/usePlaybackClock";
+import { usePlaybackClock } from "@/hooks/usePlaybackClock";
 import type { Clip } from "@/types";
 import { type ClipFitModeExtended } from "@/lib/timeline/timelineClip";
 import { PropertySlider } from "./primitives/PropertySlider";
 import { PropertySelect } from "./primitives/PropertySelect";
 import { PropertySection } from "./primitives/PropertySection";
+import { KeyframeToggleButton } from "./primitives/KeyframeToggleButton";
+import {
+  deleteVisualKeyframeAtTime,
+  findVisualKeyframeAtTime,
+  getClipLocalTime,
+  upsertVisualKeyframe,
+  VISUAL_KEYFRAME_TIME_EPSILON,
+} from "@/core/animation/visualKeyframeOps";
+
+type VisualKeyframeProperty = "x" | "y" | "width" | "height" | "rotation" | "opacity";
 
 interface TransformSectionProps {
   selectedClip: Clip;
@@ -54,6 +65,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
   canvasWidth = 1920,
   canvasHeight = 1080,
 }) => {
+  const { time: currentTime } = usePlaybackClock();
   const isAspectLocked = selectedClip.aspectRatioLocked ?? true;
   const aspectRatio =
     selectedClip.sourceAspectRatio ??
@@ -64,10 +76,32 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
   const isFlippedV = selectedClip.height < 0;
   const opacityPercent = getOpacityPercent(selectedClip.opacity);
 
-  const isRotationKeyframed =
-    (selectedClip.visualKeyframes?.rotation?.length || 0) > 0;
-  const isOpacityKeyframed =
-    (selectedClip.visualKeyframes?.opacity?.length || 0) > 0;
+  const localPlayheadTime = getClipLocalTime(
+    currentTime,
+    selectedClip.startTime,
+    selectedClip.duration,
+  );
+  const isPlayheadWithinClip =
+    currentTime >= selectedClip.startTime - VISUAL_KEYFRAME_TIME_EPSILON &&
+    currentTime <=
+      selectedClip.startTime + selectedClip.duration + VISUAL_KEYFRAME_TIME_EPSILON;
+  const isCurrentKeyframe = useCallback(
+    (prop: VisualKeyframeProperty) =>
+      isPlayheadWithinClip &&
+      !!findVisualKeyframeAtTime(
+        selectedClip.visualKeyframes?.[prop],
+        localPlayheadTime,
+        VISUAL_KEYFRAME_TIME_EPSILON,
+      ),
+    [selectedClip.visualKeyframes, localPlayheadTime, isPlayheadWithinClip],
+  );
+  const hasKeyframes = useCallback(
+    (prop: VisualKeyframeProperty) =>
+      (selectedClip.visualKeyframes?.[prop]?.length ?? 0) > 0,
+    [selectedClip.visualKeyframes],
+  );
+  const isRotationKeyframed = hasKeyframes("rotation");
+  const isOpacityKeyframed = hasKeyframes("opacity");
   const hasPositionKeyframes =
     (selectedClip.visualKeyframes?.x?.length || 0) >= 2 ||
     (selectedClip.visualKeyframes?.y?.length || 0) >= 2;
@@ -84,29 +118,13 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
       value: number,
     ) => {
       const currentKfs = selectedClip.visualKeyframes?.[prop] || [];
-      const currentTime = getPlaybackClock().time;
-      const localTime = Math.max(
-        0,
-        Math.min(selectedClip.duration, currentTime - selectedClip.startTime),
+      const localTime = localPlayheadTime;
+      const nextKfs = upsertVisualKeyframe(
+        currentKfs,
+        localTime,
+        value,
+        selectedClip.duration,
       );
-      const existingIdx = currentKfs.findIndex(
-        (kf) => Math.abs(kf.time - localTime) < 0.08,
-      );
-
-      let nextKfs: any[];
-      if (existingIdx >= 0) {
-        nextKfs = currentKfs.filter((_, idx) => idx !== existingIdx);
-      } else {
-        nextKfs = [
-          ...currentKfs,
-          {
-            id: `kf-${Date.now()}`,
-            time: Math.round(localTime * 100) / 100,
-            value,
-            easing: "easeInOut",
-          },
-        ].sort((a, b) => a.time - b.time);
-      }
 
       handleUpdate("visualKeyframes", {
         ...(selectedClip.visualKeyframes || {}),
@@ -116,8 +134,60 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
     [
       selectedClip.visualKeyframes,
       selectedClip.duration,
-      selectedClip.startTime,
+      localPlayheadTime,
       handleUpdate,
+    ],
+  );
+
+  const handleDeleteVisualKeyframe = useCallback(
+    (prop: VisualKeyframeProperty) => {
+      const currentKfs = selectedClip.visualKeyframes?.[prop];
+      if (!findVisualKeyframeAtTime(currentKfs, localPlayheadTime)) return;
+      handleUpdate("visualKeyframes", {
+        ...(selectedClip.visualKeyframes || {}),
+        [prop]: deleteVisualKeyframeAtTime(currentKfs, localPlayheadTime),
+      });
+    },
+    [selectedClip.visualKeyframes, localPlayheadTime, handleUpdate],
+  );
+
+  /**
+   * Property edits remain ordinary transform commands. When the playhead is
+   * on a keyframe, the same command also updates that keyframe's value so the
+   * preview and the serialized animation stay in sync.
+   */
+  const handleVisualPropertyChange = useCallback(
+    (changes: Partial<Record<VisualKeyframeProperty, number>>) => {
+      const nextVisual = { ...(selectedClip.visualKeyframes || {}) };
+      let updatedKeyframe = false;
+
+      for (const [prop, value] of Object.entries(changes) as Array<[
+        VisualKeyframeProperty,
+        number,
+      ]>) {
+        const currentKfs = selectedClip.visualKeyframes?.[prop];
+        if (!isPlayheadWithinClip || !findVisualKeyframeAtTime(currentKfs, localPlayheadTime)) continue;
+        nextVisual[prop] = upsertVisualKeyframe(
+          currentKfs,
+          localPlayheadTime,
+          value,
+          selectedClip.duration,
+        );
+        updatedKeyframe = true;
+      }
+
+      if (updatedKeyframe) {
+        handleUpdateMultiple({ ...changes, visualKeyframes: nextVisual });
+      } else {
+        handleUpdateMultiple(changes);
+      }
+    },
+    [
+      selectedClip.visualKeyframes,
+      selectedClip.duration,
+      localPlayheadTime,
+      isPlayheadWithinClip,
+      handleUpdateMultiple,
     ],
   );
 
@@ -141,16 +211,16 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
       const width = isFlippedH ? -Math.abs(newWidth) : Math.abs(newWidth);
       if (isAspectLocked && aspectRatio) {
         const newHeight = Math.round(Math.abs(newWidth) / aspectRatio);
-        handleUpdateMultiple({
+        handleVisualPropertyChange({
           width,
           height: isFlippedV ? -newHeight : newHeight,
         });
         return;
       }
-      handleUpdate("width", width);
+      handleVisualPropertyChange({ width });
     },
     [
-      handleUpdate,
+      handleVisualPropertyChange,
       handleUpdateMultiple,
       isAspectLocked,
       aspectRatio,
@@ -164,16 +234,16 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
       const height = isFlippedV ? -Math.abs(newHeight) : Math.abs(newHeight);
       if (isAspectLocked && aspectRatio) {
         const newWidth = Math.round(Math.abs(newHeight) * aspectRatio);
-        handleUpdateMultiple({
+        handleVisualPropertyChange({
           height,
           width: isFlippedH ? -newWidth : newWidth,
         });
         return;
       }
-      handleUpdate("height", height);
+      handleVisualPropertyChange({ height });
     },
     [
-      handleUpdate,
+      handleVisualPropertyChange,
       handleUpdateMultiple,
       isAspectLocked,
       aspectRatio,
@@ -357,24 +427,54 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  X
-                </label>
+                <div className="flex items-center gap-1 mb-0.5">
+                  <label className="text-[9px] text-text-muted/60 block select-none">X</label>
+                  <KeyframeToggleButton
+                    active={isCurrentKeyframe("x")}
+                    onToggle={() => handleToggleVisualKeyframe("x", selectedClip.x)}
+                    title={isCurrentKeyframe("x") ? "Update X keyframe" : "Add X keyframe"}
+                  />
+                  {isCurrentKeyframe("x") && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVisualKeyframe("x")}
+                      className="p-0.5 text-text-muted hover:text-red-400 rounded transition-colors"
+                      title="Delete current X keyframe"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   value={Math.round(selectedClip.x)}
-                  onChange={(e) => handleUpdate("x", Number(e.target.value))}
+                  onChange={(e) => handleVisualPropertyChange({ x: Number(e.target.value) })}
                   className="w-full bg-surface-raised border border-border/60 rounded-md px-2 py-1 text-xs text-text-primary outline-none focus:border-accent tabular-nums selectable"
                 />
               </div>
               <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  Y
-                </label>
+                <div className="flex items-center gap-1 mb-0.5">
+                  <label className="text-[9px] text-text-muted/60 block select-none">Y</label>
+                  <KeyframeToggleButton
+                    active={isCurrentKeyframe("y")}
+                    onToggle={() => handleToggleVisualKeyframe("y", selectedClip.y)}
+                    title={isCurrentKeyframe("y") ? "Update Y keyframe" : "Add Y keyframe"}
+                  />
+                  {isCurrentKeyframe("y") && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVisualKeyframe("y")}
+                      className="p-0.5 text-text-muted hover:text-red-400 rounded transition-colors"
+                      title="Delete current Y keyframe"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   value={Math.round(selectedClip.y)}
-                  onChange={(e) => handleUpdate("y", Number(e.target.value))}
+                  onChange={(e) => handleVisualPropertyChange({ y: Number(e.target.value) })}
                   className="w-full bg-surface-raised border border-border/60 rounded-md px-2 py-1 text-xs text-text-primary outline-none focus:border-accent tabular-nums selectable"
                 />
               </div>
@@ -406,9 +506,24 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  W
-                </label>
+                <div className="flex items-center gap-1 mb-0.5">
+                  <label className="text-[9px] text-text-muted/60 block select-none">W</label>
+                  <KeyframeToggleButton
+                    active={isCurrentKeyframe("width")}
+                    onToggle={() => handleToggleVisualKeyframe("width", selectedClip.width)}
+                    title={isCurrentKeyframe("width") ? "Update width keyframe" : "Add width keyframe"}
+                  />
+                  {isCurrentKeyframe("width") && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVisualKeyframe("width")}
+                      className="p-0.5 text-text-muted hover:text-red-400 rounded transition-colors"
+                      title="Delete current width keyframe"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   value={Math.round(Math.abs(selectedClip.width))}
@@ -417,9 +532,24 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
                 />
               </div>
               <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  H
-                </label>
+                <div className="flex items-center gap-1 mb-0.5">
+                  <label className="text-[9px] text-text-muted/60 block select-none">H</label>
+                  <KeyframeToggleButton
+                    active={isCurrentKeyframe("height")}
+                    onToggle={() => handleToggleVisualKeyframe("height", selectedClip.height)}
+                    title={isCurrentKeyframe("height") ? "Update height keyframe" : "Add height keyframe"}
+                  />
+                  {isCurrentKeyframe("height") && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVisualKeyframe("height")}
+                      className="p-0.5 text-text-muted hover:text-red-400 rounded transition-colors"
+                      title="Delete current height keyframe"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   value={Math.round(Math.abs(selectedClip.height))}
@@ -440,13 +570,23 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
                 max={180}
                 step={1}
                 suffix="°"
-                onChange={(v) => handleUpdate("rotation", v)}
-                keyframeActive={isRotationKeyframed}
+                onChange={(v) => handleVisualPropertyChange({ rotation: v })}
+                keyframeActive={isCurrentKeyframe("rotation")}
                 onToggleKeyframe={() =>
                   handleToggleVisualKeyframe("rotation", selectedClip.rotation)
                 }
               />
             </div>
+            {isCurrentKeyframe("rotation") && (
+              <button
+                type="button"
+                onClick={() => handleDeleteVisualKeyframe("rotation")}
+                className="p-1 text-text-muted hover:text-red-400 hover:bg-red-500/10 rounded transition-all cursor-pointer mb-0.5"
+                title="Delete current rotation keyframe"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            )}
             {isRotationKeyframed && (
               <button
                 type="button"
@@ -478,13 +618,23 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
                 max={100}
                 step={1}
                 suffix="%"
-                onChange={(v) => handleUpdate("opacity", v / 100)}
-                keyframeActive={isOpacityKeyframed}
+                onChange={(v) => handleVisualPropertyChange({ opacity: v / 100 })}
+                keyframeActive={isCurrentKeyframe("opacity")}
                 onToggleKeyframe={() =>
                   handleToggleVisualKeyframe("opacity", opacityPercent / 100)
                 }
               />
             </div>
+            {isCurrentKeyframe("opacity") && (
+              <button
+                type="button"
+                onClick={() => handleDeleteVisualKeyframe("opacity")}
+                className="p-1 text-text-muted hover:text-red-400 hover:bg-red-500/10 rounded transition-all cursor-pointer mb-0.5"
+                title="Delete current opacity keyframe"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            )}
             {isOpacityKeyframed && (
               <button
                 type="button"

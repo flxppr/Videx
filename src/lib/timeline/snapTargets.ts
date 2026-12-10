@@ -7,7 +7,12 @@
 
 import type { Clip } from "@/types";
 
-export type SnapTarget = { type: "timeline-start" } | { type: "clip-start"; clipId: string; time: number } | { type: "clip-end"; clipId: string; time: number } | { type: "playhead"; time: number }; // Future
+export type SnapTarget =
+  | { type: "timeline-start" }
+  | { type: "clip-start"; clipId: string; time: number }
+  | { type: "clip-end"; clipId: string; time: number }
+  | { type: "playhead"; time: number }
+  | { type: "keyframe"; clipId: string; time: number };
 
 export interface SnapResult {
   snapped: boolean;
@@ -24,7 +29,35 @@ export interface FindSnapInput {
   snapThresholdSeconds?: number;
   snapThresholdPx?: number;
   pixelsPerSecond?: number;
-  playheadTime?: number; // Future: snap to playhead
+  playheadTime?: number;
+  /** Optional keyframe positions in absolute timeline time. */
+  keyframeTimes?: Array<{ clipId: string; time: number }>;
+}
+
+/** Convert the canonical clip-relative keyframe tracks into timeline points. */
+export function getKeyframeSnapTimes(
+  clips: readonly Clip[],
+): Array<{ clipId: string; time: number }> {
+  const result: Array<{ clipId: string; time: number }> = [];
+
+  for (const clip of clips) {
+    const tracks = [
+      ...Object.values(clip.visualKeyframes ?? {}).flatMap((keyframes) =>
+        Array.isArray(keyframes) ? keyframes : [],
+      ),
+      ...(clip.volumeKeyframes ?? []),
+    ];
+
+    for (const keyframe of tracks) {
+      const time =
+        "anchor" in keyframe && keyframe.anchor === "absolute"
+          ? keyframe.time
+          : clip.startTime + keyframe.time;
+      if (Number.isFinite(time)) result.push({ clipId: clip.id, time });
+    }
+  }
+
+  return result;
 }
 
 export function findSnap(input: FindSnapInput): SnapResult {
@@ -37,6 +70,7 @@ export function findSnap(input: FindSnapInput): SnapResult {
     pixelsPerSecond,
     snapThresholdSeconds: explicitSeconds,
     playheadTime,
+    keyframeTimes = [],
   } = input;
 
   if (!snapEnabled) {
@@ -93,6 +127,28 @@ export function findSnap(input: FindSnapInput): SnapResult {
         distance: distToPlayhead,
         target: { type: "playhead", time: playheadTime },
         time: playheadTime,
+      };
+    }
+  }
+
+  // Keyframes are useful alignment points when animating a clip beside other
+  // clips. They are supplied as absolute timeline times so this helper stays
+  // independent from the canonical clip-relative keyframe model.
+  for (const keyframe of keyframeTimes) {
+    if (draggedSet.has(keyframe.clipId)) continue;
+    const distance = Math.abs(candidateTime - keyframe.time);
+    if (
+      distance < snapThresholdSeconds &&
+      (!closestSnap || distance < closestSnap.distance)
+    ) {
+      closestSnap = {
+        distance,
+        target: {
+          type: "keyframe",
+          clipId: keyframe.clipId,
+          time: keyframe.time,
+        },
+        time: keyframe.time,
       };
     }
   }

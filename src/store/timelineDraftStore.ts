@@ -1,5 +1,5 @@
 /**
- * Timeline Draft State Store — Clypra Ephemeral Interaction Layer
+ * Timeline Draft State Store — Videx Ephemeral Interaction Layer
  *
  * Provides an isolated, non-persistent state layer for active drag, trim,
  * and slip gestures. Decouples 60/120 FPS cursor tracking and snapping
@@ -22,7 +22,7 @@ export interface DraftClipDescriptor {
 
 export interface SnapGuideDescriptor {
   time: number;
-  type: "timeline-start" | "clip-start" | "clip-end" | "playhead";
+  type: "timeline-start" | "clip-start" | "clip-end" | "playhead" | "keyframe";
   trackId?: string;
 }
 

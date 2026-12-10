@@ -234,8 +234,16 @@ export function compileClipMotionKeyframes(
   const baseRot = clip.rotation ?? 0;
   const baseOp = clip.opacity ?? 1;
 
-  // We start from an empty set or filter out previous motion-tagged keyframes
+  // Keep user-authored keyframes intact while replacing only keyframes created
+  // by this preset compiler. The canonical visualKeyframes track remains the
+  // single editable source of truth.
   const result: Partial<Record<VisualPropertyKey, VisualPropertyKeyframe[]>> = {};
+  for (const property of Object.keys(clip.visualKeyframes ?? {}) as VisualPropertyKey[]) {
+    const retained = (clip.visualKeyframes?.[property] ?? []).filter(
+      (keyframe) => !keyframe.id.startsWith("m-in-") && !keyframe.id.startsWith("m-out-"),
+    );
+    if (retained.length > 0) result[property] = [...retained];
+  }
 
   // Helper to append a keyframe
   const pushKf = (

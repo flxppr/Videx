@@ -28,7 +28,11 @@ import {
   locateTrackRegion,
   type TrackRegion,
 } from "@/lib/timeline/trackRegion";
-import { findSnap, type SnapResult } from "@/lib/timeline/snapTargets";
+import {
+  findSnap,
+  getKeyframeSnapTimes,
+  type SnapResult,
+} from "@/lib/timeline/snapTargets";
 import { classifyDropTarget, type DropTarget } from "@/lib/timeline/dropTarget";
 import {
   buildPlacementPreview,
@@ -778,12 +782,14 @@ export function useTimelineDrag(
       snapThresholdPx: 8,
       pixelsPerSecond: pps,
       playheadTime: currentTime, // Snap to playhead position
+      keyframeTimes: getKeyframeSnapTimes(allClipsForSnapping),
     });
 
     // Update snap guides for visual feedback
     if (snapResult.snapped && snapResult.snapTarget) {
       const target = snapResult.snapTarget;
-      let guideType: "clip-start" | "clip-end" | "playhead" = "clip-start";
+      let guideType: "clip-start" | "clip-end" | "playhead" | "keyframe" =
+        "clip-start";
 
       if (target.type === "clip-start") {
         guideType = "clip-start";
@@ -791,6 +797,8 @@ export function useTimelineDrag(
         guideType = "clip-end";
       } else if (target.type === "playhead") {
         guideType = "playhead";
+      } else if (target.type === "keyframe") {
+        guideType = "keyframe";
       }
 
       setSnapGuides([

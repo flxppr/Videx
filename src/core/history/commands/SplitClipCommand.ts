@@ -9,6 +9,8 @@ import { generateCommandId } from "../Command";
 import type { Clip, TransitionTimelineItem } from "@/types";
 import { generateId } from "@/lib/utils/id";
 import { snapToFrameBoundary } from "@/lib/utils/frameTime";
+import { evaluateVisualPropertyKeyframes } from "@/core/evaluation/animation";
+import type { VisualPropertyKey, VisualPropertyKeyframe } from "@/types";
 
 interface TimelineState {
   clips: Clip[];
@@ -19,6 +21,72 @@ interface TimelineState {
 function cloneClipSnapshot(clip: Clip): Clip {
   if (typeof structuredClone === "function") return structuredClone(clip);
   return JSON.parse(JSON.stringify(clip)) as Clip;
+}
+
+const VISUAL_PROPERTIES: VisualPropertyKey[] = [
+  "x",
+  "y",
+  "width",
+  "height",
+  "rotation",
+  "opacity",
+];
+
+/**
+ * Split visual animation on the clip-local time axis. The boundary samples
+ * keep both new clips visually continuous when the cut falls between points.
+ */
+function splitVisualKeyframes(
+  clip: Clip,
+  splitOffset: number,
+  rightDuration: number,
+): { left: Clip["visualKeyframes"]; right: Clip["visualKeyframes"] } {
+  const source = clip.visualKeyframes;
+  if (!source) return { left: undefined, right: undefined };
+
+  const left: NonNullable<Clip["visualKeyframes"]> = {};
+  const right: NonNullable<Clip["visualKeyframes"]> = {};
+
+  for (const property of VISUAL_PROPERTIES) {
+    const keyframes = source[property];
+    if (!keyframes?.length) continue;
+
+    const sorted = [...keyframes].sort((a, b) => a.time - b.time);
+    const exact = sorted.find((keyframe) => Math.abs(keyframe.time - splitOffset) < 0.0005);
+    const valueAtBoundary = evaluateVisualPropertyKeyframes(
+      sorted,
+      splitOffset,
+      Number(clip[property] ?? 0),
+    );
+    const leftTrack = sorted.filter((keyframe) => keyframe.time <= splitOffset + 0.0005);
+    const rightTrack: VisualPropertyKeyframe[] = sorted
+      .filter((keyframe) => keyframe.time >= splitOffset - 0.0005)
+      .map((keyframe) => ({ ...keyframe, time: Math.max(0, keyframe.time - splitOffset) }));
+
+    if (!exact && sorted.some((keyframe) => keyframe.time > splitOffset)) {
+      leftTrack.push({
+        id: generateId("visual-kf-boundary"),
+        time: splitOffset,
+        value: valueAtBoundary,
+        easing: "linear",
+      });
+    }
+    if (!exact && sorted.some((keyframe) => keyframe.time < splitOffset)) {
+      rightTrack.unshift({
+        id: generateId("visual-kf-boundary"),
+        time: 0,
+        value: valueAtBoundary,
+        easing: "linear",
+      });
+    }
+
+    left[property] = leftTrack.sort((a, b) => a.time - b.time);
+    right[property] = rightTrack
+      .map((keyframe) => ({ ...keyframe, time: Math.min(rightDuration, keyframe.time) }))
+      .sort((a, b) => a.time - b.time);
+  }
+
+  return { left, right };
 }
 
 export class SplitClipCommand implements Command {
@@ -72,6 +140,7 @@ export class SplitClipCommand implements Command {
 
     const rightTrimIn = leftTrimOut;
     const rightDuration = clip.trimOut - rightTrimIn;
+    const splitVisual = splitVisualKeyframes(clip, timeSinceStart, rightDuration);
 
     // ✅ ASSERT: verify coherence (can remove in production)
     console.assert(
@@ -94,6 +163,7 @@ export class SplitClipCommand implements Command {
       id: this.leftClipId,
       duration: leftDuration,
       trimOut: leftTrimOut,
+      visualKeyframes: splitVisual.left,
     };
 
     // Create RIGHT split with new ID
@@ -104,6 +174,7 @@ export class SplitClipCommand implements Command {
       duration: rightDuration,
       trimIn: rightTrimIn,
       trimOut: clip.trimOut,
+      visualKeyframes: splitVisual.right,
     };
 
     const updatedTransitions = state.transitions?.map((t) => {

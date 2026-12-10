@@ -14,14 +14,19 @@ import { AudioEnvelopeEditor } from "./AudioEnvelopeEditor";
 import { InlineKeyframeLane } from "./InlineKeyframeLane";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useHistoryStore } from "@/store/historyStore";
-import { TimelineTrimCommand } from "@/core/history/commands/TimelineTrimCommand";
+import {
+  MoveClipCommand,
+  TimelineTrimCommand,
+} from "@/core/history/commands";
 import { EditingActions } from "@/core/interactions/EditingActions";
+import { resolveNudgedStartTime } from "@/lib/timeline/clipNudge";
 import {
   getPreviewInteractionCoordinator,
   type PreviewInteractionToken,
 } from "@/core/interactions";
 
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
+import { getKeyframeSnapTimes } from "@/lib/timeline/snapTargets";
 
 const isExternalOrDataUrl = (value: string) =>
   value.startsWith("data:") ||
@@ -63,6 +68,7 @@ interface ClipProps {
     clientY: number,
   ) => void;
   onDragEnd?: (clipId: string) => void;
+  onClick?: (e: React.MouseEvent, clipId: string) => void;
   onContextMenu?: (e: React.MouseEvent, clipId: string) => void;
   isBeingShifted?: boolean;
   dragState?: {
@@ -126,6 +132,7 @@ const ClipInner: React.FC<ClipProps> = ({
   onDragStart,
   onDragMove,
   onDragEnd,
+  onClick,
   onContextMenu,
   isBeingShifted = false,
   dragState,
@@ -276,8 +283,26 @@ const ClipInner: React.FC<ClipProps> = ({
       e.stopPropagation();
       const step = e.shiftKey ? 1.0 : 1 / 30; // 1 sec with Shift, 1 frame (1/30s) without
       const delta = e.key === "ArrowRight" ? step : -step;
-      const newStartTime = Math.max(0, clip.startTime + delta);
-      updateClip(clip.id, { startTime: newStartTime });
+      const liveState = useTimelineStore.getState();
+      const liveClip = liveState.clips.find((item) => item.id === clip.id);
+      if (!liveClip) return;
+
+      const newStartTime = resolveNudgedStartTime(
+        liveClip,
+        liveState.clips,
+        delta,
+      );
+      if (newStartTime !== liveClip.startTime) {
+        useHistoryStore.getState().execute(
+          new MoveClipCommand(
+            liveClip.id,
+            liveClip.trackId,
+            liveClip.trackId,
+            liveClip.startTime,
+            newStartTime,
+          ),
+        );
+      }
       return;
     }
   };
@@ -493,7 +518,7 @@ const ClipInner: React.FC<ClipProps> = ({
       let snappedTime: number | null = null;
       let snapGuides: Array<{
         time: number;
-        type: "clip-start" | "clip-end" | "playhead";
+        type: "clip-start" | "clip-end" | "playhead" | "keyframe";
       }> = [];
 
       if (snapEnabled) {
@@ -506,7 +531,7 @@ const ClipInner: React.FC<ClipProps> = ({
         // Build snap candidates
         const snapCandidates: Array<{
           time: number;
-          type: "clip-start" | "clip-end" | "playhead";
+          type: "clip-start" | "clip-end" | "playhead" | "keyframe";
         }> = [];
 
         // Read playhead time imperatively (no subscription - only read when actually needed during resize)
@@ -524,6 +549,10 @@ const ClipInner: React.FC<ClipProps> = ({
             time: c.startTime + c.duration,
             type: "clip-end",
           });
+        }
+
+        for (const keyframe of getKeyframeSnapTimes(allClips)) {
+          snapCandidates.push({ time: keyframe.time, type: "keyframe" });
         }
 
         // Find closest snap point
@@ -902,6 +931,7 @@ const ClipInner: React.FC<ClipProps> = ({
       aria-label={clipAccessibleName}
       aria-selected={selected ? "true" : "false"}
       aria-disabled={locked ? "true" : "false"}
+      aria-keyshortcuts="Enter Shift+Enter Escape Alt+ArrowLeft Alt+ArrowRight ContextMenu"
       aria-haspopup="menu"
       data-timeline-interactive="true"
       data-testid={`clip-${clip.id}`}
@@ -916,9 +946,10 @@ const ClipInner: React.FC<ClipProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      onClick={(e) => onClick?.(e, clip.id)}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
-      className={`absolute rounded-[1px] h-full overflow-hidden border ${trackToneClass} ${selected ? "border-accent-soft" : "border-transparent"} ${locked ? "cursor-not-allowed" : isDragging ? (isInvalidPosition ? "cursor-not-allowed" : "cursor-grabbing") : "cursor-default"} ${getClipStyle()} ${mediaAsset?.isMissing ? "ring-1 ring-red-500/80" : ""} ${isDragging || isResizing || isBeingShifted ? "transition-none" : "transition-[left] duration-150 ease-out"} focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none`}
+      className={`absolute rounded-[1px] h-full overflow-hidden border ${trackToneClass} ${selected ? "border-accent-soft ring-1 ring-accent/30 shadow-[0_0_0_1px_rgba(var(--color-accent-raw),0.12)]" : "border-transparent hover:border-accent/45 hover:brightness-[1.04]"} ${locked ? "cursor-not-allowed" : isDragging ? (isInvalidPosition ? "cursor-not-allowed" : "cursor-grabbing") : selected ? "cursor-grab active:cursor-grabbing" : "cursor-default"} ${getClipStyle()} ${mediaAsset?.isMissing ? "ring-1 ring-red-500/80" : ""} ${isDragging || isResizing || isBeingShifted ? "transition-none" : "transition-[left,filter,border-color,box-shadow] duration-150 ease-out"} focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none`}
       style={{
         left: `${displayLeft}px`,
         width: `${width}px`,

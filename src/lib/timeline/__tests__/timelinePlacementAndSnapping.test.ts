@@ -94,6 +94,44 @@ describe("Timeline Placement & Magnetic Snapping Engine", () => {
       expect(result.snappedTime).toBe(7.5);
       expect(result.snapTarget?.type).toBe("playhead");
     });
+
+    it("should snap to canonical keyframe positions without making the threshold sticky", () => {
+      const animatedClip = {
+        ...createMockClip("animated", 4, 6),
+        visualKeyframes: {
+          x: [
+            { id: "x-start", time: 0, value: 0 },
+            { id: "x-mid", time: 2, value: 100 },
+          ],
+        },
+      } as Clip;
+
+      const result = findSnap({
+        candidateTime: 6.04,
+        trackClips: [animatedClip],
+        draggedClipIds: [],
+        snapEnabled: true,
+        snapThresholdSeconds: 0.1,
+        keyframeTimes: [
+          { clipId: animatedClip.id, time: animatedClip.startTime },
+          { clipId: animatedClip.id, time: animatedClip.startTime + 2 },
+        ],
+      });
+
+      expect(result.snapped).toBe(true);
+      expect(result.snappedTime).toBe(6);
+      expect(result.snapTarget?.type).toBe("keyframe");
+
+      const outsideThreshold = findSnap({
+        candidateTime: 6.12,
+        trackClips: [],
+        draggedClipIds: [],
+        snapEnabled: true,
+        snapThresholdSeconds: 0.1,
+        keyframeTimes: [{ clipId: animatedClip.id, time: 6 }],
+      });
+      expect(outsideThreshold.snapped).toBe(false);
+    });
   });
 
   // ─── 2. AUTO-ADAPT SEQUENCE ASPECT RATIO ────────────────────────────────

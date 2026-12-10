@@ -23,10 +23,16 @@ import {
   deleteKeyframe,
   sortKeyframes,
 } from "@/core/animation/keyframeTrackOps";
+import {
+  findVisualKeyframeAtTime,
+  retimeVisualKeyframeAtTime,
+  VISUAL_KEYFRAME_TIME_EPSILON,
+} from "@/core/animation/visualKeyframeOps";
 import type { Clip, VisualPropertyKey } from "@/types";
 import type { Keyframe, KeyframeEasing } from "@/types/keyframes";
 import type { AudioKeyframe } from "@/types/audio";
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
+import { ContextMenu } from "@/components/ui/ContextMenu";
 
 interface InlineKeyframeLaneProps {
   clip: Clip;
@@ -44,6 +50,8 @@ interface PropertyLaneConfig {
   keyframes: Keyframe[];
 }
 
+type SummaryKeyframe = Keyframe & { propertyKey: string };
+
 export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
   clip,
   clipWidthPx,
@@ -58,6 +66,9 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
   const { execute } = useHistoryStore();
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const isPlayheadWithinClip =
+    currentTime >= clip.startTime - VISUAL_KEYFRAME_TIME_EPSILON &&
+    currentTime <= clip.startTime + clip.duration + VISUAL_KEYFRAME_TIME_EPSILON;
 
   // Drag state for interactive keyframe retiming
   const [activeDrag, setActiveDrag] = useState<{
@@ -71,6 +82,10 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
   const [selectedKeyframe, setSelectedKeyframe] = useState<{
     propertyKey: string;
     keyframeId: string;
+  } | null>(null);
+  const [keyframeContextMenu, setKeyframeContextMenu] = useState<{
+    x: number;
+    y: number;
   } | null>(null);
 
   // Extract all property lanes
@@ -169,20 +184,20 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
   ]);
 
   // Unified summary diamonds (all unique timestamps across all properties)
-  const summaryKeyframes = useMemo(() => {
-    const all = [
-      ...posXKeyframes,
-      ...posYKeyframes,
-      ...widthKeyframes,
-      ...heightKeyframes,
-      ...rotKeyframes,
-      ...opacityKeyframes,
-      ...volKeyframes,
+  const summaryKeyframes = useMemo<SummaryKeyframe[]>(() => {
+    const all: SummaryKeyframe[] = [
+      ...posXKeyframes.map((kf) => ({ ...kf, propertyKey: "position" })),
+      ...posYKeyframes.map((kf) => ({ ...kf, propertyKey: "position" })),
+      ...widthKeyframes.map((kf) => ({ ...kf, propertyKey: "size" })),
+      ...heightKeyframes.map((kf) => ({ ...kf, propertyKey: "size" })),
+      ...rotKeyframes.map((kf) => ({ ...kf, propertyKey: "rotation" })),
+      ...opacityKeyframes.map((kf) => ({ ...kf, propertyKey: "opacity" })),
+      ...volKeyframes.map((kf) => ({ ...kf, propertyKey: "volume" })),
     ];
     if (all.length === 0) return [];
 
     // Deduplicate within 0.04s
-    const unique: Keyframe[] = [];
+    const unique: SummaryKeyframe[] = [];
     const sorted = sortKeyframes(all);
     for (const kf of sorted) {
       if (!unique.some((u) => Math.abs(u.time - kf.time) < 0.04)) {
@@ -201,9 +216,28 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
   ]);
 
   // Jump playhead to keyframe
-  const handleKeyframeClick = (e: React.MouseEvent, kf: Keyframe) => {
+  const handleKeyframeClick = (
+    e: React.MouseEvent,
+    kf: Keyframe,
+    propertyKey?: string,
+  ) => {
     e.stopPropagation();
+    setSelectedKeyframe({
+      propertyKey: propertyKey ?? (kf as SummaryKeyframe).propertyKey ?? "rotation",
+      keyframeId: kf.id,
+    });
     seek(clip.startTime + kf.time);
+  };
+
+  const handleKeyframeContextMenu = (
+    e: React.MouseEvent,
+    propertyKey: string,
+    keyframe: Keyframe,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedKeyframe({ propertyKey, keyframeId: keyframe.id });
+    setKeyframeContextMenu({ x: e.clientX, y: e.clientY });
   };
 
   // Retiming pointer drag
@@ -215,6 +249,7 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
     e.stopPropagation();
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
+    containerRef.current?.focus();
 
     const isAlt = e.altKey;
     setActiveDrag({
@@ -225,6 +260,7 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
       isAltDuplicate: isAlt,
     });
     setSelectedKeyframe({ propertyKey, keyframeId: keyframe.id });
+    setKeyframeContextMenu(null);
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -232,7 +268,21 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
     const deltaPx = e.clientX - activeDrag.startX;
     const deltaTime = deltaPx / pixelsPerSecond;
     const rawTargetTime = activeDrag.initialTime + deltaTime;
-    const newTime = Math.max(0, Math.min(clip.duration, rawTargetTime));
+    const snapTimes = [
+      0,
+      clip.duration,
+      Math.max(0, Math.min(clip.duration, currentTime - clip.startTime)),
+      ...summaryKeyframes
+        .map((keyframe) => keyframe.time)
+        .filter((time) => Math.abs(time - activeDrag.initialTime) > 0.02),
+    ];
+    let newTime = Math.max(0, Math.min(clip.duration, rawTargetTime));
+    for (const snapTime of snapTimes) {
+      if (Math.abs(newTime - snapTime) <= 0.06) {
+        newTime = snapTime;
+        break;
+      }
+    }
 
     const oldClip = clip;
     let updatedClip = { ...clip };
@@ -242,6 +292,22 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
         return duplicateKeyframe(kfs, activeDrag.keyframeId, newTime, clip.duration);
       }
       return retimeKeyframe(kfs, activeDrag.keyframeId, newTime, clip.duration);
+    };
+
+    const updateVisualTrackAtSourceTime = (kfs: Keyframe[]) => {
+      if (activeDrag.isAltDuplicate) {
+        const source = findVisualKeyframeAtTime(kfs as any, activeDrag.initialTime, 0.02);
+        return source
+          ? duplicateKeyframe(kfs, source.id, newTime, clip.duration)
+          : kfs;
+      }
+      return retimeVisualKeyframeAtTime(
+        kfs as any,
+        activeDrag.initialTime,
+        newTime,
+        clip.duration,
+        { epsilon: 0.02 },
+      ) as Keyframe[];
     };
 
     if (activeDrag.propertyKey === "volume") {
@@ -261,13 +327,13 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
       }));
     } else if (activeDrag.propertyKey === "position") {
       const v = { ...(clip.visualKeyframes || {}) };
-      if (v.x) v.x = updatePropTrack(v.x);
-      if (v.y) v.y = updatePropTrack(v.y);
+      if (v.x) v.x = updateVisualTrackAtSourceTime(v.x) as any;
+      if (v.y) v.y = updateVisualTrackAtSourceTime(v.y) as any;
       updatedClip.visualKeyframes = v;
     } else if (activeDrag.propertyKey === "size") {
       const v = { ...(clip.visualKeyframes || {}) };
-      if (v.width) v.width = updatePropTrack(v.width);
-      if (v.height) v.height = updatePropTrack(v.height);
+      if (v.width) v.width = updateVisualTrackAtSourceTime(v.width) as any;
+      if (v.height) v.height = updateVisualTrackAtSourceTime(v.height) as any;
       updatedClip.visualKeyframes = v;
     } else {
       const v = { ...(clip.visualKeyframes || {}) };
@@ -331,13 +397,21 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
       }));
     } else if (propertyKey === "position") {
       const v = { ...(clip.visualKeyframes || {}) };
-      if (v.x) v.x = deleteKeyframe(v.x, keyframeId);
-      if (v.y) v.y = deleteKeyframe(v.y, keyframeId);
+      const sourceTime = v.x?.find((kf) => kf.id === keyframeId)?.time
+        ?? v.y?.find((kf) => kf.id === keyframeId)?.time;
+      if (sourceTime !== undefined) {
+        v.x = (v.x || []).filter((kf) => Math.abs(kf.time - sourceTime) > 0.02) as any;
+        v.y = (v.y || []).filter((kf) => Math.abs(kf.time - sourceTime) > 0.02) as any;
+      }
       updatedClip.visualKeyframes = v;
     } else if (propertyKey === "size") {
       const v = { ...(clip.visualKeyframes || {}) };
-      if (v.width) v.width = deleteKeyframe(v.width, keyframeId);
-      if (v.height) v.height = deleteKeyframe(v.height, keyframeId);
+      const sourceTime = v.width?.find((kf) => kf.id === keyframeId)?.time
+        ?? v.height?.find((kf) => kf.id === keyframeId)?.time;
+      if (sourceTime !== undefined) {
+        v.width = (v.width || []).filter((kf) => Math.abs(kf.time - sourceTime) > 0.02) as any;
+        v.height = (v.height || []).filter((kf) => Math.abs(kf.time - sourceTime) > 0.02) as any;
+      }
       updatedClip.visualKeyframes = v;
     } else {
       const v = { ...(clip.visualKeyframes || {}) };
@@ -354,15 +428,15 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
         { before: oldClip, after: updatedClip },
       ),
     );
-    updateClip(clip.id, updatedClip);
     setSelectedKeyframe(null);
-  }, [clip, selectedKeyframe, execute, updateClip]);
+  }, [clip, selectedKeyframe, execute]);
 
   if (summaryKeyframes.length === 0 && !isExpanded) {
     return null;
   }
 
   return (
+    <>
     <div
       ref={containerRef}
       className={`w-full select-none transition-all ${
@@ -373,6 +447,13 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onKeyDown={(event) => {
+        if ((event.key === "Delete" || event.key === "Backspace") && selectedKeyframe) {
+          event.preventDefault();
+          handleDeleteSelectedKeyframe();
+        }
+      }}
+      tabIndex={0}
     >
       {/* ── Compact Mode (Single bar with diamonds) ───────────────────────── */}
       {!isExpanded ? (
@@ -384,22 +465,26 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
           {summaryKeyframes.map((kf) => {
             const leftPx = (kf.time / clip.duration) * clipWidthPx;
             const isSelected = selectedKeyframe?.keyframeId === kf.id;
+            const isActive = isPlayheadWithinClip && Math.abs(kf.time - (currentTime - clip.startTime)) <= VISUAL_KEYFRAME_TIME_EPSILON;
             return (
               <div
                 key={kf.id}
                 role="button"
                 tabIndex={-1}
                 onClick={(e) => handleKeyframeClick(e, kf)}
+                onContextMenu={(e) => handleKeyframeContextMenu(e, kf.propertyKey, kf)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  openCurveEditor(clip.id, "rotation");
+                  openCurveEditor(clip.id, kf.propertyKey === "rotation" || kf.propertyKey === "opacity" ? kf.propertyKey : "rotation");
                 }}
-                onPointerDown={(e) => handleKeyframePointerDown(e, "rotation", kf)}
+                onPointerDown={(e) => handleKeyframePointerDown(e, kf.propertyKey, kf)}
                 style={{ left: `${leftPx}px` }}
                 className={`absolute -translate-x-1/2 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 border transition-transform cursor-pointer hover:scale-125 ${
                   isSelected
                     ? "bg-accent border-white shadow-[0_0_6px_var(--color-accent)]"
-                    : "bg-amber-400/90 border-amber-200/90 hover:bg-amber-300"
+                    : isActive
+                      ? "bg-white border-accent shadow-[0_0_6px_var(--color-accent)]"
+                      : "bg-amber-400/90 border-amber-200/90 hover:bg-amber-300"
                 }`}
                 title={`Keyframe at ${kf.time.toFixed(2)}s • Double-click for Curve Editor`}
               />
@@ -495,7 +580,8 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
                         key={kf.id}
                         role="button"
                         tabIndex={-1}
-                        onClick={(e) => handleKeyframeClick(e, kf)}
+                        onClick={(e) => handleKeyframeClick(e, kf, lane.key)}
+                        onContextMenu={(e) => handleKeyframeContextMenu(e, lane.key, kf)}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
                           openCurveEditor(clip.id, lane.key === "position" ? "rotation" : lane.key, idx);
@@ -504,7 +590,9 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
                         className={`absolute -translate-x-1/2 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 border transition-transform cursor-pointer hover:scale-130 ${
                           isSelected
                             ? "bg-white border-accent shadow-[0_0_8px_var(--color-accent)]"
-                            : "border-white/80"
+                            : isPlayheadWithinClip && Math.abs(kf.time - (currentTime - clip.startTime)) <= VISUAL_KEYFRAME_TIME_EPSILON
+                              ? "bg-white border-accent shadow-[0_0_6px_var(--color-accent)]"
+                              : "border-white/80"
                         }`}
                         style={{
                           left: `${leftPx}px`,
@@ -521,5 +609,24 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
         </div>
       )}
     </div>
+    {keyframeContextMenu && (
+      <ContextMenu
+        position={keyframeContextMenu}
+        onClose={() => setKeyframeContextMenu(null)}
+        items={[
+          {
+            id: "delete-keyframe",
+            label: "Delete keyframe",
+            icon: Trash2,
+            danger: true,
+            onClick: () => {
+              handleDeleteSelectedKeyframe();
+              setKeyframeContextMenu(null);
+            },
+          },
+        ]}
+      />
+    )}
+    </>
   );
 };

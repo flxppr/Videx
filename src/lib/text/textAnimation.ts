@@ -4,7 +4,14 @@
  * Provides entrance and exit animations for text clips using the keyframe infrastructure.
  */
 
-import type { TextAnimation, TextAnimationType } from "@/types";
+import type {
+  TextAnimation,
+  TextAnimationType,
+  TextClip,
+  VisualPropertyKeyframe,
+  VisualPropertyKey,
+} from "@/types";
+import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
 
 export interface AnimationPreset {
   name: string;
@@ -12,6 +19,69 @@ export interface AnimationPreset {
   duration: number;
   easing: "linear" | "ease-in" | "ease-out" | "ease-in-out";
   icon?: string;
+}
+
+function toMotionPreset(
+  animation: TextAnimation | undefined,
+  category: "in" | "out",
+): string {
+  if (!animation || animation.type === "none") return "none";
+  if (animation.type === "fade") return category === "in" ? "fade-in" : "fade-out";
+  if (animation.type === "scale") return category === "in" ? "pop-in" : "pop-out";
+  return animation.type;
+}
+
+function toKeyframeEasing(animation: TextAnimation | undefined):
+  | "linear"
+  | "easeIn"
+  | "easeOut"
+  | "easeInOut" {
+  switch (animation?.easing) {
+    case "ease-in":
+      return "easeIn";
+    case "ease-out":
+      return "easeOut";
+    case "ease-in-out":
+      return "easeInOut";
+    default:
+      return "linear";
+  }
+}
+
+/**
+ * Compiles the Animation-tab text presets into the existing visual keyframe
+ * model. The returned tracks are relative to the text clip and remain fully
+ * editable in the regular transform/keyframe UI.
+ */
+export function compileTextAnimationKeyframes(
+  clip: Pick<
+    TextClip,
+    | "x"
+    | "y"
+    | "width"
+    | "height"
+    | "rotation"
+    | "opacity"
+    | "visualKeyframes"
+  >,
+  entranceAnimation: TextAnimation | undefined,
+  exitAnimation: TextAnimation | undefined,
+  canvasWidth = 1920,
+  canvasHeight = 1080,
+): Partial<Record<VisualPropertyKey, VisualPropertyKeyframe[]>> {
+  return compileClipMotionKeyframes(
+    clip,
+    {
+      inPreset: toMotionPreset(entranceAnimation, "in"),
+      inDuration: entranceAnimation?.duration,
+      inEasing: toKeyframeEasing(entranceAnimation),
+      outPreset: toMotionPreset(exitAnimation, "out"),
+      outDuration: exitAnimation?.duration,
+      outEasing: toKeyframeEasing(exitAnimation),
+    },
+    canvasWidth,
+    canvasHeight,
+  );
 }
 
 /**
