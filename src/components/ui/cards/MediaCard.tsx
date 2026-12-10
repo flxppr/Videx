@@ -106,6 +106,9 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       onClick={handleClick}
       onContextMenu={onContextMenu}
       className={`group relative bg-surface-raised rounded overflow-hidden transition-all cursor-pointer ${isDragging ? "opacity-50" : ""} ${isSelected ? "ring-1 ring-accent" : ""} ${asset.isMissing ? "ring-1 ring-red-500/60" : ""}`}
+      data-testid={`media-card-${asset.id}`}
+      aria-selected={isSelected ? "true" : "false"}
+      aria-label={`${asset.name}${asset.isMissing ? ", offline" : ""}`}
     >
       <div className="aspect-video bg-surface-raised flex items-center justify-center relative">
         {isImage ? (
@@ -143,6 +146,10 @@ export const MediaCard: React.FC<MediaCardProps> = ({
             {formatTime(asset.duration)}
           </div>
         )}
+        <div className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-white/80">
+          {asset.type}
+          {asset.width > 0 && asset.height > 0 ? ` · ${asset.width}×${asset.height}` : ""}
+        </div>
         {/* "Added" badge */}
         {isUsedInTimeline && (
           <div className="absolute top-1 left-1 bg-purple-950/80 px-1 py-px rounded-xs text-[8px] text-white flex items-center gap-1">

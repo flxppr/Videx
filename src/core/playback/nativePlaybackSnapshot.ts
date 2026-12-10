@@ -1,6 +1,25 @@
 import type { NativeFrameRequest } from "@/lib/platform/nativeCore";
 
 /**
+ * A playback demand may use the retained native worker only after the worker
+ * has installed the same structural graph as the demand.  Transform/time
+ * changes keep the same key and remain live updates; a different key means
+ * the decoder/resource set may have changed and must not be served by the
+ * previous session while its replacement is still being installed.
+ */
+export function isNativePlaybackSnapshotReadyForDemand(
+  demandKey: string,
+  installedKey: string,
+  updateInFlight: boolean,
+): boolean {
+  return (
+    demandKey.length > 0 &&
+    demandKey === installedKey &&
+    !updateInFlight
+  );
+}
+
+/**
  * Identity for the retained Rust render graph.
  *
  * The structural key decides "does the native worker need to restart".

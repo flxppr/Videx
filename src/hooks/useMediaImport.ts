@@ -39,6 +39,11 @@ export const getMediaType = (path: string): "video" | "audio" | "image" => {
   return "image";
 };
 
+const SUPPORTED_MEDIA_EXTENSIONS = /\.(mp4|mov|mkv|webm|m4v|flv|avi|wmv|ts|mts|m2ts|3gp|ogv|vob|mp3|wav|aac|ogg|flac|m4a|wma|opus|aiff|jpg|jpeg|png|gif|webp|bmp|svg|tiff|heic|heif|avif)$/i;
+
+export const isSupportedMediaPath = (path: string): boolean =>
+  SUPPORTED_MEDIA_EXTENSIONS.test(path);
+
 /**
  * Import files directly from local filesystem paths into the active project.
  */
@@ -54,6 +59,7 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
   const addMediaAsset = useProjectStore.getState().addMediaAsset;
   let importedCount = 0;
   let skippedCount = 0;
+  let unsupportedCount = 0;
   let failedCount = 0;
 
   await mapConcurrent(fileObjects, CONCURRENCY_LIMIT, async (file) => {
@@ -68,6 +74,11 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
       }
 
       const type = getMediaType(file.name);
+
+      if (!isSupportedMediaPath(file.name)) {
+        unsupportedCount++;
+        return;
+      }
 
       try {
         const metadata = await platform.getMediaMetadata(file.path);
@@ -185,14 +196,22 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
     toast.warning(
       `${failedCount} file(s) failed to import.${
         importedCount > 0 ? ` ${importedCount} succeeded.` : ""
-      }`
+      }${unsupportedCount > 0 ? ` ${unsupportedCount} unsupported file(s) skipped.` : ""}`
     );
-  } else if (importedCount > 0 && skippedCount > 0) {
+  } else if (importedCount > 0 && (skippedCount > 0 || unsupportedCount > 0)) {
     toast.warning(
-      `Imported ${importedCount} file(s). ${skippedCount} duplicate(s) skipped.`
+      `Imported ${importedCount} file(s).${
+        skippedCount > 0 ? ` ${skippedCount} duplicate(s) skipped.` : ""
+      }${
+        unsupportedCount > 0
+          ? ` ${unsupportedCount} unsupported file(s) skipped.`
+          : ""
+      }`
     );
   } else if (skippedCount > 0) {
     toast.info(`${skippedCount} file(s) already imported.`);
+  } else if (unsupportedCount > 0) {
+    toast.warning(`${unsupportedCount} unsupported file(s) skipped.`);
   } else if (importedCount > 0) {
     toast.success(`Successfully imported ${importedCount} file(s).`);
   }

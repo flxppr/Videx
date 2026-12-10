@@ -348,7 +348,27 @@ export class PlaybackClock {
       typeof duration === "number" && !isNaN(duration) && isFinite(duration)
         ? duration
         : 0;
-    this._duration = Math.max(0, validDuration);
+    const nextDuration = Math.max(0, validDuration);
+    const currentTime = this.time;
+    const wasPlaying = this._state === "playing";
+    this._duration = nextDuration;
+
+    // Timeline edits can shorten the content underneath an active playhead.
+    // Clamp immediately so the UI, preview and audio authority cannot keep
+    // running against a deleted tail until the next animation-frame tick.
+    if (currentTime > nextDuration || (wasPlaying && nextDuration === 0)) {
+      this._time = Math.min(currentTime, nextDuration);
+      this._isSeeking = false;
+      this._nativeClockPosition = null;
+      if (wasPlaying) {
+        this._state = "paused";
+        if (this._rafId !== null) {
+          cancelAnimationFrame(this._rafId);
+          this._rafId = null;
+        }
+        this._generation++;
+      }
+    }
     this._notifyListeners();
   }
 

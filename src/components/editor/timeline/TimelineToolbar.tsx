@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ZoomIn, ZoomOut, ArrowLeftRight, Undo2, Redo2, ScissorsLineDashed, ChevronLeft, ChevronRight, Trash2, Copy, Maximize2, Zap } from "lucide-react";
+import { useClickOutside } from "@/hooks";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
+import { ZoomIn, ZoomOut, ArrowLeftRight, Undo2, Redo2, History as HistoryIcon, ScissorsLineDashed, ChevronLeft, ChevronRight, Trash2, Copy, Maximize2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/Tooltip";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -36,15 +38,23 @@ const TimelineToolbarComponent: React.FC = () => {
   const clips = useTimelineStore((s) => s.clips);
 
   const historyState = useHistoryStore((s) => s.state);
+  const historyJournal = useHistoryStore((s) => s.journal);
   const undo = useHistoryStore((s) => s.undo);
   const redo = useHistoryStore((s) => s.redo);
 
   const { previewQuality, setPreviewQuality, proxyEditingEnabled } = useSettingsStore();
   const [showQualityMenu, setShowQualityMenu] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const qualityMenuRef = useRef<HTMLDivElement>(null);
+  const qualityMenuPanelRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const historyPanelRef = useRef<HTMLDivElement>(null);
   const zoomRailRef = useRef<HTMLDivElement>(null);
   const zoomGestureAnchorRef = useRef<TimelineZoomAnchor | null>(null);
   const zoomDragRafRef = useRef<number | null>(null);
   const pendingZoomClientXRef = useRef<number | null>(null);
+  useClickOutside([qualityMenuRef, qualityMenuPanelRef], () => setShowQualityMenu(false), { enabled: showQualityMenu });
+  useClickOutside([historyRef, historyPanelRef], () => setShowHistory(false), { enabled: showHistory });
   const { captureZoomAnchor, applyZoomLevel, zoomByStep, fitSequence } = useAnchoredTimelineZoom();
   const { resolvedCommands: resolvedClipCommands, executeCommand: executeClipCommand } = useClipCommands(null);
   const { resolvedCommands: resolvedTimelineCommands, executeCommand: executeTimelineCommand } = useTimelineCommands(null, 0);
@@ -161,6 +171,13 @@ const TimelineToolbarComponent: React.FC = () => {
     </Tooltip>
   );
 
+  const historyEntries = historyJournal.getAllCommands().map((command, index) => ({
+    command,
+    index,
+    isCurrent: index === historyState.position,
+    isFuture: index > historyState.position,
+  })).slice(-8).reverse();
+
   return (
     <TooltipProvider>
       <div data-timeline-interactive="true" className="border-b border-timeline-toolbar-border flex items-center p-1 gap-2">
@@ -176,6 +193,54 @@ const TimelineToolbarComponent: React.FC = () => {
               <Redo2 className="w-4 h-4" />
             </Button>
           </Tool>
+
+          <div className="relative" ref={historyRef}>
+            <Tool label="Edit history">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className={`${toolButton} ${showHistory ? activeButton : ""}`}
+                onClick={() => setShowHistory((visible) => !visible)}
+                aria-label="Show edit history"
+                aria-expanded={showHistory}
+              >
+                <HistoryIcon className="w-4 h-4" />
+              </Button>
+            </Tool>
+            {showHistory && (
+              <OverlayPopover
+                anchorRef={historyRef}
+                panelRef={historyPanelRef}
+                placement="bottom-start"
+                className="w-64 overflow-hidden rounded-lg border border-border bg-surface-floating shadow-2xl"
+              >
+                <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
+                  <span className="text-[11px] font-semibold text-text-primary">Edit history</span>
+                  <span className="text-[9px] tabular-nums text-text-muted">{historyState.position + 1}/{historyState.size}</span>
+                </div>
+                <div className="max-h-56 overflow-y-auto p-1">
+                  {historyEntries.length === 0 ? (
+                    <p className="px-2 py-3 text-[10px] text-text-muted">Your edits will appear here.</p>
+                  ) : historyEntries.map(({ command, isCurrent, isFuture }) => (
+                    <div
+                      key={command.id}
+                      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[10px] ${
+                        isCurrent ? "bg-accent/10 text-accent" : isFuture ? "text-text-muted/45" : "text-text-muted"
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isCurrent ? "bg-accent" : "bg-text-muted/35"}`} />
+                      <span className="min-w-0 flex-1 truncate">{command.label}</span>
+                      {isCurrent && <span className="text-[9px]">Current</span>}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between border-t border-border/60 px-2 py-1.5">
+                  <button type="button" onClick={undo} disabled={!historyState.canUndo} className="rounded px-2 py-1 text-[10px] text-text-muted hover:bg-white/5 hover:text-text-primary disabled:opacity-35">Undo</button>
+                  <button type="button" onClick={redo} disabled={!historyState.canRedo} className="rounded px-2 py-1 text-[10px] text-text-muted hover:bg-white/5 hover:text-text-primary disabled:opacity-35">Redo</button>
+                </div>
+              </OverlayPopover>
+            )}
+          </div>
 
           {getClipCommand("clip.swap")?.isVisible && (
             <Tool label="Swap selected clips (Ctrl+Shift+S)">
@@ -232,7 +297,7 @@ const TimelineToolbarComponent: React.FC = () => {
           )}
 
           {/* Preview Quality Quick Picker */}
-          <div className="relative">
+          <div className="relative" ref={qualityMenuRef}>
             <button
               onClick={() => setShowQualityMenu((v) => !v)}
               className="flex items-center gap-1 px-2 py-1 rounded-md bg-surface-raised border border-white/6 text-[10px] font-semibold text-text-muted hover:text-text-primary transition-colors cursor-pointer"
@@ -242,9 +307,12 @@ const TimelineToolbarComponent: React.FC = () => {
               {{ full: "Full", high: "High", medium: "Med", low: "Proxy" }[previewQuality]}
             </button>
             {showQualityMenu && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowQualityMenu(false)} />
-                <div className="absolute top-full right-0 mt-1.5 z-[220] bg-surface-floating border border-border rounded-lg shadow-xl overflow-hidden min-w-32 py-1">
+              <OverlayPopover
+                anchorRef={qualityMenuRef}
+                panelRef={qualityMenuPanelRef}
+                placement="bottom-end"
+                className="bg-surface-floating border border-border rounded-lg shadow-xl overflow-hidden min-w-32 py-1"
+              >
                   {([
                     { value: "full" as PreviewQuality, label: "Full 4K" },
                     { value: "high" as PreviewQuality, label: "High 1080p" },
@@ -267,8 +335,7 @@ const TimelineToolbarComponent: React.FC = () => {
                       {previewQuality === tier.value && <span className="text-accent text-xs">✓</span>}
                     </button>
                   ))}
-                </div>
-              </>
+              </OverlayPopover>
             )}
           </div>
 

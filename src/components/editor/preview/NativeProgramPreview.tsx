@@ -34,6 +34,7 @@ import { PreviewTransport } from "./PreviewTransport";
 import { useNativeSurfaceController } from "./useNativeSurfaceController";
 import { TransformOverlayMemoized as TransformOverlay } from "../transform/TransformOverlay";
 import { ConnectedSpatialMotionPath } from "./SpatialMotionPath";
+import { TrackingTargetOverlay } from "./TrackingTargetOverlay";
 import { SafeOverlay } from "../viewport/SafeOverlay";
 import {
   useViewportKeyboardShortcuts,
@@ -63,6 +64,7 @@ import { VolumeControl } from "./VolumeControl";
 import { getCanvasBackgroundLayer } from "./canvasBackground";
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
+import { getTimelineContentEnd } from "@/lib/timeline/timelineClip";
 import {
   tracePlayback,
   traceSlowPlaybackStage,
@@ -112,7 +114,10 @@ import {
   computeAssetsVersion,
   computeEffectsStoreVersion,
 } from "@/core/evaluation/cache";
-import { buildNativePlaybackSnapshotKey } from "@/core/playback/nativePlaybackSnapshot";
+import {
+  buildNativePlaybackSnapshotKey,
+  isNativePlaybackSnapshotReadyForDemand,
+} from "@/core/playback/nativePlaybackSnapshot";
 import {
   buildNativeFrameRequest,
   getNativePreviewBlockers,
@@ -1025,11 +1030,7 @@ export const NativeProgramPreview: React.FC = () => {
 
   useEffect(() => {
     if (!project) return;
-    const maxEndTime = clips.reduce((max, clip) => {
-      const endTime = clip.startTime + clip.duration;
-      return Math.max(max, endTime);
-    }, 0);
-    const newDuration = maxEndTime > 0 ? maxEndTime : 10;
+    const newDuration = getTimelineContentEnd(clips);
     const newFrameRate = project.frameRate || 30;
     if (newDuration !== prevDurationRef.current) {
       setDuration(newDuration);
@@ -2651,6 +2652,14 @@ export const NativeProgramPreview: React.FC = () => {
         const nativePlaybackRequestKey = nativePlaybackRequest
           ? getNativeFrameRequestKey(nativePlaybackRequest)
           : nativeRequestKey;
+        const nativePlaybackSnapshotKey = nativePlaybackRequest
+          ? nativePlaybackSnapshotKeyFor(nativePlaybackRequest)
+          : "";
+        const nativePlaybackSnapshotChanging =
+          isPlaying &&
+          nativePlaybackSnapshotKey.length > 0 &&
+          nativePlaybackRenderSnapshotKey.length > 0 &&
+          nativePlaybackRenderSnapshotKey !== nativePlaybackSnapshotKey;
         const nativeOnlyMode = isTauriRuntime() && NATIVE_PREVIEW_ONLY;
         const nativeBlockers = nativeRequest
           ? []
@@ -2852,7 +2861,8 @@ export const NativeProgramPreview: React.FC = () => {
           nativeSurfaceShown &&
           (!nativeDirectSurfacePath ||
             !nativeSurfaceUsable ||
-            (!nativeRequest && !nativeSurfaceOwnsCurrentFrame));
+            (!nativeRequest && !nativeSurfaceOwnsCurrentFrame) ||
+            nativePlaybackSnapshotChanging);
         if (nativeSurfaceNeedsHide) {
           // tracePlayback("surface-hide-for-recovery", {
           //   projectId: state.project?.id ?? null,
@@ -2969,12 +2979,13 @@ export const NativeProgramPreview: React.FC = () => {
                 !nativePlaybackRenderFailed;
               if (persistentNativePlaybackEligible) {
                 ensureNativePlaybackRenderSnapshot(requestToPresent);
-                const snapshotKey =
-                  nativePlaybackSnapshotKeyFor(requestToPresent);
+                const snapshotKey = nativePlaybackSnapshotKeyFor(requestToPresent);
                 if (
-                  (nativePlaybackRenderSnapshotKey === snapshotKey &&
-                    nativePlaybackRenderSnapshotInFlight === null) ||
-                  (nativePlaybackRenderSnapshotKey !== "" && isPlaying)
+                  isNativePlaybackSnapshotReadyForDemand(
+                    snapshotKey,
+                    nativePlaybackRenderSnapshotKey,
+                    nativePlaybackRenderSnapshotInFlight !== null,
+                  )
                 ) {
                   if (!playbackPipelineLogged) {
                     playbackPipelineLogged = true;
@@ -4169,6 +4180,14 @@ export const NativeProgramPreview: React.FC = () => {
                   scale={scale}
                   viewport={viewport}
                   displayOffset={{ x: offsetX, y: offsetY }}
+                  displayWidth={displayWidth}
+                  displayHeight={displayHeight}
+                />
+                <TrackingTargetOverlay
+                  canvasWidth={canvasWidth}
+                  canvasHeight={canvasHeight}
+                  scale={scale}
+                  viewport={viewport}
                   displayWidth={displayWidth}
                   displayHeight={displayHeight}
                 />

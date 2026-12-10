@@ -182,6 +182,58 @@ describe("Timeline click behavior", () => {
     expect(seekMock).not.toHaveBeenCalled();
   });
 
+  it("seeks to the clicked position inside a video clip", () => {
+    useTimelineStore.setState({
+      clips: [
+        {
+          id: "c1",
+          kind: "video",
+          trackId: "track-1",
+          mediaId: "m1",
+          startTime: 0,
+          duration: 90,
+          trimIn: 0,
+          trimOut: 90,
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          opacity: 1,
+          rotation: 0,
+        },
+      ],
+    });
+    render(<Timeline />);
+
+    const scroller = document.querySelector(
+      "#timeline-tracks-container",
+    ) as HTMLDivElement;
+    const clip = screen.getByTestId("mock-clip-c1");
+    scroller.getBoundingClientRect = () =>
+      ({
+        left: 10,
+        top: 0,
+        right: 500,
+        bottom: 100,
+        width: 490,
+        height: 100,
+        x: 10,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.click(clip, { clientX: 390, clientY: 40 });
+
+    expect(seekMock).toHaveBeenCalledWith(
+      2,
+      expect.objectContaining({
+        source: "timeline-click-seek",
+        mode: "seek",
+        quality: "full",
+      }),
+    );
+  });
+
   it("reveals a clip selected from the program preview", () => {
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       callback(0);

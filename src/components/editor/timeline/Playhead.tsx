@@ -8,7 +8,6 @@ import React, {
 import {
   usePlaybackClock,
   useTransportControls,
-  getPlaybackClock,
 } from "@/hooks/usePlaybackClock";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
@@ -57,6 +56,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
   const scrubInteractionRef = useRef<PreviewInteractionToken | null>(null);
   const pointerXRef = useRef(0); // Pointer position in viewport space
   const pointerVelocityRef = useRef(0);
+  const latestScrubTimeRef = useRef(clockState.time);
   const lastPointerSampleRef = useRef<{ x: number; timeMs: number } | null>(
     null,
   );
@@ -147,6 +147,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
       const snappedTime =
         pixelsPerFrame > 3 ? snapToFrameBoundary(rawTime, frameRate) : rawTime;
       const newTime = clampAndSnapProgramTime(snappedTime, duration, frameRate);
+      latestScrubTimeRef.current = newTime;
 
       // Throttled scrub calls (reduce clock update frequency)
       if (now - lastSeekUpdateRef.current >= SEEK_THROTTLE) {
@@ -245,7 +246,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
         // The scrub stream may have been rendered at reduced quality. Re-issue
         // the final exact target via endScrub so the released playhead always settles on a
         // full-quality frame and finishes the scrub span.
-        endScrub(getPlaybackClock().time);
+        endScrub(latestScrubTimeRef.current);
         if (scrubInteractionRef.current) {
           previewInteractionCoordinator.commit(
             scrubInteractionRef.current,
@@ -275,7 +276,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
         stationaryTimerRef.current = null;
       }
       // Stop drag if window loses focus
-      endScrub(getPlaybackClock().time);
+      endScrub(latestScrubTimeRef.current);
       setIsDragging(false);
       scrollVelocityRef.current = 0;
       pointerIdRef.current = null;
@@ -295,7 +296,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
         clearTimeout(stationaryTimerRef.current);
         stationaryTimerRef.current = null;
       }
-      endScrub(getPlaybackClock().time);
+      endScrub(latestScrubTimeRef.current);
       setIsDragging(false);
       scrollVelocityRef.current = 0;
       pointerIdRef.current = null;
@@ -310,7 +311,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        endScrub(getPlaybackClock().time);
+        endScrub(latestScrubTimeRef.current);
         setIsDragging(false);
         scrollVelocityRef.current = 0;
         pointerIdRef.current = null;
@@ -394,6 +395,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
     const snappedTime =
       pixelsPerFrame > 3 ? snapToFrameBoundary(rawTime, frameRate) : rawTime;
     const newTime = clampAndSnapProgramTime(snappedTime, duration, frameRate);
+    latestScrubTimeRef.current = newTime;
     beginScrub(newTime, "playhead");
 
     setIsDragging(true);

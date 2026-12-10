@@ -1,5 +1,5 @@
 /**
- * Audio Sync Engine Hook — Clypra React Integration
+ * Audio Sync Engine Hook — Videx React Integration
  *
  * Imperative bridge between timeline state, Web Audio API AudioEngine,
  * and the master PlaybackClock.
@@ -31,6 +31,7 @@ import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 import { getNativeAudioDiagnostics } from "@/lib/platform/tauri";
 import type { AudioEngineTelemetrySnapshot } from "@/core/audio/AudioEngine";
 import { expandCompoundClips } from "@/core/timeline/compoundClips";
+import { getTimelineContentEnd } from "@/lib/timeline/timelineClip";
 
 interface UseAudioSyncEngineOptions {
   audioEngine?: AudioEngine;
@@ -93,17 +94,8 @@ export function useAudioSyncEngine(options: UseAudioSyncEngineOptions = {}) {
     lastError: string | null;
   } | null>(null);
 
-  const timelineDuration = expandedClips.reduce(
-    (maximum, clip) => Math.max(maximum, clip.startTime + clip.duration),
-    0,
-  );
   const totalDuration = project
-    ? Math.max(
-        0,
-        project.duration || 0,
-        timelineDuration,
-        getPlaybackClock().duration,
-      )
+    ? getTimelineContentEnd(expandedClips)
     : 0;
   const latestAudioSource: AudioPlaybackSource | null = project
     ? {

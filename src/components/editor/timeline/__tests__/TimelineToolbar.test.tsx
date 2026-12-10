@@ -95,7 +95,7 @@ describe("TimelineToolbar zoom controls", () => {
 
     const menu = screen.getByText("Full 4K").closest("div");
     expect(menu).not.toBeNull();
-    expect(menu).toHaveClass("top-full");
-    expect(menu).toHaveClass("z-[220]");
+    expect(menu).toHaveClass("videx-popover");
+    expect(menu).toHaveClass("fixed");
   });
 });

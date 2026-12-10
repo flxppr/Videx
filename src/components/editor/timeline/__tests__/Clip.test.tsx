@@ -56,7 +56,17 @@ vi.mock("@/store/uiStore", () => {
   return { useUIStore: store };
 });
 
+const { mockExecute } = vi.hoisted(() => ({ mockExecute: vi.fn() }));
+
+vi.mock("@/store/historyStore", () => {
+  const historyState = { execute: mockExecute };
+  const store = (selector?: (s: any) => any) => (selector ? selector(historyState) : historyState);
+  store.getState = () => historyState;
+  return { useHistoryStore: store };
+});
+
 const timelineStoreState = {
+  clips: [] as ClipType[],
   updateClip: mockUpdateClip,
   rippleEditEnabled: false,
   rippleTrimClip: vi.fn(),
@@ -676,29 +686,33 @@ describe("Clip Component", () => {
       expect(onContextMenu).toHaveBeenCalledWith(expect.anything(), "clip-context-kb");
     });
 
-    it("nudges clip startTime with Alt+ArrowRight and Alt+ArrowLeft", () => {
+    it("nudges clip startTime with Alt+ArrowRight and Alt+ArrowLeft through the undoable move command", () => {
       const clip = createMockClip({ id: "clip-nudge", startTime: 5.0 });
+      timelineStoreState.clips = [clip];
+      mockExecute.mockClear();
       renderClip(clip);
 
       const element = screen.getByTestId("clip-clip-nudge");
+      const lastMove = () => {
+        const command = mockExecute.mock.calls[mockExecute.mock.calls.length - 1][0] as any;
+        return { label: command.label, clipId: command.clipId, from: command.fromTime, to: command.toTime };
+      };
 
       // Nudge right 1 frame (1/30s ≈ 0.0333s)
       fireEvent.keyDown(element, { key: "ArrowRight", altKey: true });
-      expect(mockUpdateClip).toHaveBeenCalledWith("clip-nudge", {
-        startTime: 5.0 + 1 / 30,
-      });
+      expect(lastMove()).toEqual({ label: "Move Clip", clipId: "clip-nudge", from: 5.0, to: 5.0 + 1 / 30 });
 
       // Nudge right with Shift (1.0s)
       fireEvent.keyDown(element, { key: "ArrowRight", altKey: true, shiftKey: true });
-      expect(mockUpdateClip).toHaveBeenCalledWith("clip-nudge", {
-        startTime: 6.0,
-      });
+      expect(lastMove().to).toBeCloseTo(6.0);
 
       // Nudge left 1 frame
       fireEvent.keyDown(element, { key: "ArrowLeft", altKey: true });
-      expect(mockUpdateClip).toHaveBeenCalledWith("clip-nudge", {
-        startTime: 5.0 - 1 / 30,
-      });
+      expect(lastMove().to).toBeCloseTo(5.0 - 1 / 30);
+
+      expect(mockExecute).toHaveBeenCalledTimes(3);
+      expect(mockUpdateClip).not.toHaveBeenCalled();
+      timelineStoreState.clips = [];
     });
 
     it("does not allow keyboard actions when clip is locked", () => {

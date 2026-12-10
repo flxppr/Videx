@@ -45,6 +45,7 @@ interface TrackProps {
     clientY: number,
   ) => void;
   onClipDragEnd?: (clipId: string) => void;
+  onClipClick?: (e: React.MouseEvent, clipId: string) => void;
   onClipContextMenu?: (
     e: React.MouseEvent,
     clipId: string,
@@ -81,6 +82,7 @@ const TrackInner: React.FC<TrackProps> = ({
   onClipDragStart,
   onClipDragMove,
   onClipDragEnd,
+  onClipClick,
   onClipContextMenu,
   onTrackContextMenu,
   onGapContextMenu,
@@ -464,6 +466,7 @@ const TrackInner: React.FC<TrackProps> = ({
               onDragStart={onClipDragStart}
               onDragMove={onClipDragMove}
               onDragEnd={onClipDragEnd}
+              onClick={onClipClick}
               onContextMenu={(e, clipId) =>
                 onClipContextMenu?.(e, clipId, track.id)
               }

@@ -11,6 +11,17 @@ describe("PlaybackClock — Deep Edge Cases & Frame Rate Precision", () => {
 
   // ─── 1. BOUNDARY SEEKING & CLAMPING ──────────────────────────────────────
   describe("Out-of-Bounds Seek Clamping", () => {
+    it("clamps and pauses when an edit shortens the timeline below the playhead", () => {
+      clock.seek(80);
+      clock.play();
+
+      clock.setDuration(40);
+
+      expect(clock.time).toBe(40);
+      expect(clock.duration).toBe(40);
+      expect(clock.state).toBe("paused");
+    });
+
     it("should clamp negative seek values strictly to 0.0", () => {
       clock.seek(-10.5);
       expect(clock.time).toBe(0.0);

@@ -646,11 +646,23 @@ export const Timeline: React.FC = () => {
   const seekFromPointer = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const target = event.target as HTMLElement;
-      if (target.closest('[data-timeline-interactive="true"]')) return;
+      const clipTarget = target.closest("[data-clip-id]");
+      // Clip bodies are interactive for selection/dragging, but a completed
+      // click on the body is also a precise timeline seek. Specialized
+      // controls keep ownership of their events and must not move the
+      // playhead as a side effect.
+      if (
+        target.closest('[data-clip-resize-handle="true"]') ||
+        (!clipTarget && target.closest('[data-timeline-interactive="true"]'))
+      ) {
+        return;
+      }
       // Don't seek when clicking on track labels (sticky left column)
       if (target.closest("[data-track-label]")) return;
 
-      clearSelection();
+      if (!clipTarget) {
+        clearSelection();
+      }
       setClipContextMenu(null);
       setEmptySpaceContextMenu(null);
       setGapContextMenu(null);
@@ -691,6 +703,35 @@ export const Timeline: React.FC = () => {
       clearSelection,
       hasClips,
     ],
+  );
+
+  // Clip bodies capture pointer-down for reliable selection/dragging, so keep
+  // the completed click-to-seek path on the clip itself. This prevents a
+  // click at (for example) 01:00 from being treated as only a selection while
+  // preserving drag, trim, and inline-control interactions.
+  const seekFromClipClick = useCallback(
+    (event: React.MouseEvent, _clipId: string) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-clip-resize-handle="true"], button, input, textarea')) return;
+      event.stopPropagation();
+      const container = containerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const x = getTimelineLaneContentX(
+        event.clientX,
+        rect.left,
+        container.scrollLeft,
+        hasClips,
+      );
+      const time = Math.max(0, Math.min(pixelToTime(x, pixelsPerSecond), duration));
+      transportSeek(clampAndSnapProgramTime(time, duration, getPlaybackClock().frameRate), {
+        source: "timeline-click-seek",
+        mode: "seek",
+        quality: "full",
+        allowKeyframeApprox: false,
+      });
+    },
+    [duration, hasClips, pixelsPerSecond, transportSeek],
   );
 
   // Simple scroll handler — no cross-container sync needed
@@ -910,6 +951,7 @@ export const Timeline: React.FC = () => {
                           onClipDragStart={handleClipDragStart}
                           onClipDragMove={handleClipDragMove}
                           onClipDragEnd={handleClipDragEnd}
+                          onClipClick={seekFromClipClick}
                           onClipContextMenu={handleClipContextMenu}
                           onTrackContextMenu={handleTrackContextMenu}
                           onGapContextMenu={handleGapContextMenu}
@@ -999,11 +1041,14 @@ export const Timeline: React.FC = () => {
                 const guideColor =
                   guide.type === "playhead"
                     ? "var(--color-timeline-drop-indicator)"
+                    : guide.type === "keyframe"
+                      ? "var(--color-timeline-keyframe)"
                     : "var(--color-snap-guide-clip)";
 
                 return (
                   <div
                     key={`snap-guide-${index}-${guide.time}`}
+                    data-snap-guide-type={guide.type}
                     className="absolute top-0 pointer-events-none z-60"
                     style={{
                       left: `${guideLeft}px`,

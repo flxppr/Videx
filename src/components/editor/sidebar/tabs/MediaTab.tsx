@@ -1,6 +1,5 @@
 import React, { useState, useCallback, useMemo } from "react";
-import { CloudUpload, AlertTriangle, Smartphone } from "lucide-react";
-import { platform } from "@/core/platform";
+import { CloudUpload, AlertTriangle, Smartphone, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -11,16 +10,15 @@ import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useHistoryStore } from "@/store/historyStore";
-import { useSettingsStore } from "@/store/settingsStore";
 import { RippleDeleteCommand } from "@/core/history/commands/RippleDeleteCommand";
 import { DeleteClipCommand } from "@/core/history/commands/DeleteClipCommand";
 import type { VideoMetadata } from "@/types";
 import type { MediaTabProps } from "../types";
-import { generateId } from "@/lib/utils/id";
 import { MediaCard } from "@/components/ui/MediaCard";
+import { importMediaPaths } from "@/hooks/useMediaImport";
 
 export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
-  const { mediaAssets, removeMediaAsset, addMediaAsset } = useProjectStore();
+  const { mediaAssets, removeMediaAsset } = useProjectStore();
   const { importMedia, isLoading } = useMediaImport();
   // previewMediaId is used for visual selection state only.
   // Preview rendering is now timeline-driven, not media-selection driven.
@@ -31,6 +29,8 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
     y: number;
     mediaId: string;
   } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | "video" | "audio" | "image">("all");
 
   // Track which media assets are used in the timeline
   const usedMediaIds = useMemo(() => {
@@ -41,140 +41,20 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
     return mediaAssets.filter((a) => a.isMissing);
   }, [mediaAssets]);
 
-  const getMediaType = (path: string): "video" | "audio" | "image" => {
-    const lower = path.toLowerCase();
-    if (/\.(mp4|mov|mkv|webm|flv)$/i.test(lower)) return "video";
-    if (/\.(mp3|wav|aac|flac|m4a)$/i.test(lower)) return "audio";
-    return "image";
-  };
+  const filteredAssets = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return mediaAssets.filter((asset) => {
+      if (typeFilter !== "all" && asset.type !== typeFilter) return false;
+      if (!query) return true;
+      return `${asset.name} ${asset.path}`.toLowerCase().includes(query);
+    });
+  }, [mediaAssets, searchQuery, typeFilter]);
 
   const handleTauriFileDrop = useCallback(
     async (paths: string[]) => {
-      const CONCURRENCY_LIMIT = 4;
-      let currentIndex = 0;
-
-      const workers = Array.from(
-        { length: Math.min(CONCURRENCY_LIMIT, paths.length) },
-        async () => {
-          while (currentIndex < paths.length) {
-            const filePath = paths[currentIndex++];
-            try {
-              const filename =
-                filePath.split("/").pop() ||
-                filePath.split("\\").pop() ||
-                "Unknown";
-              const type = getMediaType(filename);
-
-              // Check if asset already exists
-              const currentAssets = useProjectStore.getState().mediaAssets;
-              const existingAsset = currentAssets.find(
-                (a) => a.path === filePath,
-              );
-              if (existingAsset) {
-                continue;
-              }
-
-              // Import new asset
-              if (type === "video" || type === "audio") {
-                // Phase 1 (Instant): Probe metadata and add asset immediately
-                const metadata = await platform.getMediaMetadata(filePath);
-
-                const asset = {
-                  id: generateId("asset"),
-                  name: filename,
-                  path: filePath,
-                  type,
-                  duration: metadata.duration,
-                  width: metadata.width,
-                  height: metadata.height,
-                  posterFrame: undefined,
-                  size: metadata.size || 0,
-                };
-
-                addMediaAsset(asset);
-
-                // Phase 2 (Async Background): Extract poster frame without blocking UI
-                if (type === "video") {
-                  platform
-                    .extractPosterFrame(
-                      filePath,
-                      metadata.duration,
-                      window.devicePixelRatio || 1.0,
-                    )
-                    .then((posterFrame) => {
-                      if (posterFrame) {
-                        useProjectStore
-                          .getState()
-                          .updateMediaAsset(asset.id, { posterFrame });
-                      }
-                    })
-                    .catch((err) => {
-                      console.warn(
-                        `[MediaTab] Failed to extract poster for ${filePath}:`,
-                        err,
-                      );
-                    });
-
-                  const ext = filename.split(".").pop()?.toLowerCase() || "";
-                  const needsRemux = [
-                    "mkv",
-                    "avi",
-                    "flv",
-                    "wmv",
-                    "ts",
-                    "mts",
-                    "m2ts",
-                    "vob",
-                    "3gp",
-                    "ogv",
-                  ].includes(ext);
-                  if (needsRemux && platform.getOrCreatePreviewVideo) {
-                    platform
-                      .getOrCreatePreviewVideo(filePath)
-                      .then((previewPath) => {
-                        if (previewPath) {
-                          useProjectStore
-                            .getState()
-                            .updateMediaAsset(asset.id, { previewPath });
-                        }
-                      })
-                      .catch((err) => {
-                        console.warn(
-                          `[MediaTab] Failed to optimize preview for ${filePath}:`,
-                          err,
-                        );
-                      });
-                  }
-                }
-              } else {
-                const asset = {
-                  id: generateId("asset"),
-                  name: filename,
-                  path: filePath,
-                  type: "image" as const,
-                  duration: 0,
-                  size: 0,
-                  posterFrame: platform.convertFileSrc(filePath),
-                };
-
-                addMediaAsset(asset);
-              }
-            } catch (error) {
-              console.error(`[MediaTab] Failed to import ${filePath}:`, error);
-              useProjectStore
-                .getState()
-                .showToast(
-                  `Failed to import ${filePath.split("/").pop() || "file"}`,
-                  "error",
-                );
-            }
-          }
-        },
-      );
-
-      await Promise.all(workers);
+      await importMediaPaths(paths);
     },
-    [addMediaAsset],
+    [],
   );
 
   // Use the file drop hook
@@ -186,9 +66,21 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
   return (
     <div
       ref={containerRef}
-      className={`flex-1 flex flex-col overflow-hidden transition-colors duration-200 ${isDraggingOver ? "bg-accent/5" : ""}`}
+      className={`relative flex-1 flex flex-col overflow-hidden transition-colors duration-200 ${isDraggingOver ? "bg-accent/5" : ""}`}
     >
-      <div className="p-1 border-b border-border flex gap-1">
+      {isDraggingOver && (
+        <div
+          className="pointer-events-none absolute inset-1 z-20 flex items-center justify-center rounded-md border border-dashed border-accent/80 bg-surface-app/90 text-xs font-semibold text-accent shadow-lg"
+          data-testid="media-drop-overlay"
+        >
+          <span className="flex items-center gap-2">
+            <CloudUpload className="h-4 w-4" />
+            Drop media to import
+          </span>
+        </div>
+      )}
+
+      <div className="flex items-center gap-1 border-b border-border p-1">
         <Button
           variant="secondary"
           size="sm"
@@ -208,6 +100,46 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
         >
           <Smartphone className="w-4 h-4" />
         </Button>
+      </div>
+
+      <div className="space-y-1 border-b border-border/70 p-1">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search media"
+            aria-label="Search media"
+            className="h-7 w-full rounded border border-border bg-surface-app pl-7 pr-7 text-[11px] text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent/70 focus:ring-1 focus:ring-accent/30"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="Clear media search"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1" role="toolbar" aria-label="Media type filter">
+          {(["all", "video", "audio", "image"] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={typeFilter === type}
+              onClick={() => setTypeFilter(type)}
+              className={`rounded px-2 py-1 text-[10px] capitalize transition-colors ${typeFilter === type ? "bg-accent/15 text-accent" : "text-text-muted hover:bg-surface-raised hover:text-text-primary"}`}
+            >
+              {type === "all" ? "All" : `${type}s`}
+            </button>
+          ))}
+          <span className="ml-auto text-[10px] tabular-nums text-text-muted">
+            {filteredAssets.length}/{mediaAssets.length}
+          </span>
+        </div>
       </div>
 
       {missingAssets.length > 0 && (
@@ -246,9 +178,15 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
             title="No media imported"
             description="Import videos, audio, or images to get started"
           />
+        ) : filteredAssets.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="No matching media"
+            description="Try a different name or media type"
+          />
         ) : (
           <div className="grid grid-cols-2 gap-2 p-1">
-            {mediaAssets.map((asset) => (
+            {filteredAssets.map((asset) => (
               <MediaCard
                 key={asset.id}
                 asset={asset}

@@ -15,6 +15,8 @@ import { formatSplitMessage } from "@/lib/timeline/clipName";
 
 import { clipboardService } from "@/core/clipboard/clipboardService";
 import { toggleTrackPropertyWithHistory } from "@/core/history/trackPropertyActions";
+import { MoveClipCommand } from "@/core/history/commands";
+import { resolveNudgedSelection } from "@/lib/timeline/clipNudge";
 import { useSettingsStore } from "@/store/settingsStore";
 
 export const useKeyboardShortcuts = () => {
@@ -158,6 +160,22 @@ export const useKeyboardShortcuts = () => {
       }
 
       // ─── Program mode shortcuts ──────────────────────────────────────────
+
+      // Home/End are timeline navigation commands, not text-editing commands.
+      // Keep them on the shared transport clock so preview and timeline remain
+      // synchronized just like mouse scrubbing and arrow-key seeking.
+      if (e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        const clock = getPlaybackClock();
+        const targetTime = e.key === "Home" ? 0 : clock.duration || project?.duration || 0;
+        seek(targetTime, {
+          source: "keyboard-seek",
+          mode: "seek",
+          quality: "full",
+          allowKeyframeApprox: false,
+        });
+        return;
+      }
 
       const action = useShortcutStore.getState().getMatchingAction(e);
 
@@ -332,19 +350,44 @@ export const useKeyboardShortcuts = () => {
         const nudgeTime = direction * nudgeAmount * frameTime;
 
         const store = useTimelineStore.getState();
-        const selectedClips = store.clips.filter((c) => selectedClipIds.includes(c.id));
+        const selectedIds = useUIStore.getState().selectedClipIds;
+        const selectedClips = store.clips.filter((c) => selectedIds.includes(c.id));
 
         if (selectedClips.length === 0) {
           toast.info("No clips selected to nudge");
           return;
         }
 
-        store.withBatch(() => {
-          selectedClips.forEach((clip) => {
-            const newStartTime = Math.max(0, clip.startTime + nudgeTime);
-            store.updateClip(clip.id, { startTime: newStartTime });
-          });
-        });
+        const nextPositions = resolveNudgedSelection(
+          store.clips,
+          selectedIds,
+          nudgeTime,
+        );
+        const moves = selectedClips.filter(
+          (clip) => nextPositions.get(clip.id) !== clip.startTime,
+        );
+
+        if (moves.length > 0) {
+          const history = useHistoryStore.getState();
+          history.beginTransaction("Nudge Clips");
+          try {
+            for (const clip of moves) {
+              history.execute(
+                new MoveClipCommand(
+                  clip.id,
+                  clip.trackId,
+                  clip.trackId,
+                  clip.startTime,
+                  nextPositions.get(clip.id) ?? clip.startTime,
+                ),
+              );
+            }
+            history.commitTransaction();
+          } catch (error) {
+            history.rollbackTransaction();
+            throw error;
+          }
+        }
 
         const directionText = direction > 0 ? "right" : "left";
         toast.info(`Nudged ${selectedClips.length} clip${selectedClips.length > 1 ? "s" : ""} ${directionText} by ${nudgeAmount} frame${nudgeAmount > 1 ? "s" : ""}`);

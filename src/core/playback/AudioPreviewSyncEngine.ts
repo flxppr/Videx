@@ -1,5 +1,5 @@
 /**
- * Audio Preview Sync Engine — Clypra Core
+ * Audio Preview Sync Engine — Videx Core
  *
  * Dedicated, deterministic engine for sample-accurate audio track preview
  * and low-latency playhead seek synchronization.

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { NativeFrameRequest } from "@/lib/platform/nativeCore";
 import { createNativePlaybackFrameDemand } from "@/lib/platform/nativeCore";
-import { buildNativePlaybackSnapshotKey } from "../nativePlaybackSnapshot";
+import {
+  buildNativePlaybackSnapshotKey,
+  isNativePlaybackSnapshotReadyForDemand,
+} from "../nativePlaybackSnapshot";
 
 const baseRequest = {
   contractVersion: 1,
@@ -45,6 +48,13 @@ const baseRequest = {
 } as unknown as NativeFrameRequest;
 
 describe("native playback snapshot identity", () => {
+  it("does not submit against a stale structural snapshot while an update is in flight", () => {
+    expect(isNativePlaybackSnapshotReadyForDemand("next", "current", true)).toBe(false);
+    expect(isNativePlaybackSnapshotReadyForDemand("next", "current", false)).toBe(false);
+    expect(isNativePlaybackSnapshotReadyForDemand("next", "next", true)).toBe(false);
+    expect(isNativePlaybackSnapshotReadyForDemand("next", "next", false)).toBe(true);
+  });
+
   it("ignores per-frame demand values", () => {
     const first = buildNativePlaybackSnapshotKey(baseRequest);
     const next = buildNativePlaybackSnapshotKey({

@@ -1,5 +1,5 @@
 /**
- * End-to-end diagnostics and tracing for Clypra's "Text Behind Person" (Subject Cutout) pipeline.
+ * End-to-end diagnostics and tracing for Videx's "Text Behind Person" (Subject Cutout) pipeline.
  *
  * Tracks every stage of the cutout lifecycle across frontend and backend:
  * 1. Scene Evaluation (`eval`): Synthesizing cutout layers at `zIndex = text.zIndex + 0.5`
@@ -157,7 +157,7 @@ export function dumpCutoutPipelineTrace(): void {
     Details: JSON.stringify(evt.details),
   }));
 
-  console.group("%c=== Clypra Subject Cutout Pipeline Trace ===", "color: #38bdf8; font-weight: bold; font-size: 13px;");
+  console.group("%c=== Videx Subject Cutout Pipeline Trace ===", "color: #38bdf8; font-weight: bold; font-size: 13px;");
   console.table(tableData);
   console.info("Total buffered trace events:", traceHistory.length);
   console.groupEnd();
