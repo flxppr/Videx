@@ -15,6 +15,9 @@ pub const MAX_ACTIVE_CLIPS: usize = 64;
 /// ~5.8 ms at 44.1 kHz. Applied by the native callback after a transport
 /// discontinuity so seeking/replay cannot emit a full-scale sample step.
 const TRANSPORT_RAMP_FRAMES: u32 = 256;
+/// The high bit marks a short fade-out requested by pause. Keeping this in
+/// the existing transport gate avoids another callback synchronization lane.
+const TRANSPORT_FADE_OUT_FLAG: u32 = 1 << 31;
 
 /// Number of inter-callback interval slots in the lock-free ring buffer.
 /// 8 slots × ~11.6 ms (512 frames / 44.1 kHz) ≈ 93 ms of history.
@@ -1170,8 +1173,13 @@ impl NativeAudioClock {
     }
 
     pub fn pause(&self) {
+        // Let the callback emit a short tail instead of stepping from the last
+        // audible sample directly to digital zero. This is the common source
+        // of the click heard when pausing a clip with a non-zero waveform.
+        self.inner
+            .transport_ramp_frames
+            .store(TRANSPORT_FADE_OUT_FLAG | TRANSPORT_RAMP_FRAMES, Ordering::Release);
         self.inner.playing.store(false, Ordering::Release);
-        self.inner.transport_ramp_frames.store(0, Ordering::Release);
     }
 
     pub fn resume(&self) {
@@ -1451,7 +1459,11 @@ fn build_audio_stream<T>(
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample + FromSample<f32>,
+    f32: FromSample<T>,
 {
+    // Callback-local history used only for the short pause tail fade. The
+    // array is fixed-size so the real-time callback never allocates.
+    let mut previous_output = [0.0_f32; 8];
     device.build_output_stream(
         config,
         move |data: &mut [T], _| {
@@ -1483,8 +1495,36 @@ where
             last_callback_ns.store(callback_ns, Ordering::Relaxed);
 
             if !playing.load(Ordering::Acquire) || muted.load(Ordering::Acquire) {
-                for sample in data.iter_mut() {
-                    *sample = T::EQUILIBRIUM;
+                let ramp_state = transport_ramp_frames.load(Ordering::Acquire);
+                let ramp_remaining = ramp_state & !TRANSPORT_FADE_OUT_FLAG;
+                if !muted.load(Ordering::Acquire)
+                    && ramp_state & TRANSPORT_FADE_OUT_FLAG != 0
+                    && ramp_remaining > 0
+                {
+                    let channel_count = usize::from(channels.max(1));
+                    let frames = data.len() / channel_count;
+                    let consumed = ramp_remaining.min(frames as u32);
+                    for frame_index in 0..frames {
+                        let progress = ((TRANSPORT_RAMP_FRAMES
+                            .saturating_sub(ramp_remaining)
+                            .saturating_add(frame_index as u32 + 1))
+                            as f32
+                            / TRANSPORT_RAMP_FRAMES as f32)
+                            .min(1.0);
+                        let gain = (1.0 - progress).max(0.0);
+                        for channel in 0..channel_count {
+                            let history_index = channel.min(previous_output.len() - 1);
+                            let sample = previous_output[history_index] * gain;
+                            data[frame_index * channel_count + channel] = T::from_sample(sample);
+                            previous_output[history_index] = sample;
+                        }
+                    }
+                    transport_ramp_frames.fetch_sub(consumed, Ordering::AcqRel);
+                } else {
+                    for sample in data.iter_mut() {
+                        *sample = T::EQUILIBRIUM;
+                    }
+                    previous_output.fill(0.0);
                 }
                 return;
             }
@@ -1523,6 +1563,16 @@ where
                 for sample in data.iter_mut() {
                     *sample = T::EQUILIBRIUM;
                 }
+            }
+
+            // Remember the final rendered sample per channel so a subsequent
+            // pause can decay from the actual waveform rather than from a
+            // guessed level. Conversion is stack-only and stays on the audio
+            // callback thread.
+            let channel_count = usize::from(channels.max(1));
+            for (index, sample) in data.iter().enumerate() {
+                previous_output[index % channel_count.min(previous_output.len())] =
+                    (*sample).to_sample::<f32>();
             }
 
             let callback_elapsed_us =
