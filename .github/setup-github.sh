@@ -132,8 +132,6 @@ gh issue create --repo $REPO --title "Website" --body "Landing page with downloa
 
 gh issue create --repo $REPO --title "Documentation" --body "Getting started, keyboard shortcuts, FAQ" --label "type: docs,priority: high" --milestone $MILESTONE 2>/dev/null && echo "  ✓ #27 Documentation" || echo "  - Issue already exists"
 
-gh issue create --repo $REPO --title "GitHub Sponsors setup" --body "Set up GitHub Sponsors with tiers" --label "type: docs,priority: low" --milestone $MILESTONE 2>/dev/null && echo "  ✓ #28 Sponsors" || echo "  - Issue already exists"
-
 echo ""
 echo "✅ All issues created"
 echo ""
