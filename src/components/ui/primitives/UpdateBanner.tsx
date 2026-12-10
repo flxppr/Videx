@@ -8,7 +8,7 @@ interface UpdateBannerProps {
 
 /**
  * A floating, animated banner that appears from the bottom of the screen when
- * a new Clypra release is available on GitHub. Non-blocking — the user can
+ * a new Videx release is available on GitHub. Non-blocking — the user can
  * dismiss or install without interrupting their workflow.
  */
 export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
@@ -151,10 +151,10 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
             {isDownloading
               ? `Downloading update… ${downloadProgress}%`
               : isDownloaded
-                ? `Clypra ${updateInfo?.version} is ready to apply`
+                ? `Videx ${updateInfo?.version} is ready to apply`
                 : isApplying
-                  ? "Preparing Clypra for restart…"
-              : `Clypra ${updateInfo?.version} is available`}
+                  ? "Preparing Videx for restart…"
+              : `Videx ${updateInfo?.version} is available`}
           </p>
           <p
             style={{

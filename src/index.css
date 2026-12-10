@@ -299,12 +299,23 @@ body,
 
 /* CSS Variables for safe area insets - iOS notch/home indicator support */
 :root {
+  /* Application-wide stacking tiers. Portaled UI uses these values so menus,
+     dialogs, and tooltips are consistently above preview/canvas surfaces. */
+  --videx-z-preview: 10;
+  --videx-z-editor: 100;
+  --videx-z-overlay-root: 100000;
+  --videx-z-context-menu: 1000;
+  --videx-z-popover: 1100;
+  --videx-z-modal: 1200;
+  --videx-z-toast: 1300;
+  --videx-z-tooltip: 1400;
+
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-left: env(safe-area-inset-left, 0px);
   --safe-area-right: env(safe-area-inset-right, 0px);
 
-  /* Clypra semantic color layer. Theme presets feed the legacy source
+  /* Videx semantic color layer. Theme presets feed the legacy source
      variables above; components consume these relationships instead. */
   --clypra-surface-app: var(--clypra-theme-bg);
   --clypra-surface-workspace: var(--clypra-theme-surface-panel);
@@ -337,6 +348,40 @@ body,
 
   /* Clip roles are injected by applyTheme from CLIP_PALETTES. This file
      contains only semantic pointers; it never owns a clip color value. */
+}
+
+/* The overlay root intentionally lives outside #root so descendant stacking
+   contexts created by preview transforms/filters cannot cover application UI. */
+#overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--videx-z-overlay-root);
+  isolation: isolate;
+  pointer-events: none;
+}
+
+#overlay-root > * {
+  pointer-events: auto;
+}
+
+.videx-context-menu {
+  z-index: var(--videx-z-context-menu);
+}
+
+.videx-popover {
+  z-index: var(--videx-z-popover);
+}
+
+.videx-modal-layer {
+  z-index: var(--videx-z-modal);
+}
+
+[data-radix-popper-content-wrapper] {
+  z-index: var(--videx-z-popover) !important;
+}
+
+.videx-tooltip {
+  z-index: var(--videx-z-tooltip);
 }
 body {
   margin: 0;
@@ -936,7 +981,7 @@ input[type="range"]:focus-visible {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
-   Clypra Professional Slider & Progress Bar Theme Styling
+   Videx Professional Slider & Progress Bar Theme Styling
    ══════════════════════════════════════════════════════════════════════════════ */
 
 @keyframes shimmer {

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Volume2, VolumeX, Volume1 } from "lucide-react";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
 
 interface VolumeControlProps {
   isMuted: boolean;
@@ -15,6 +16,9 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
   setVolume,
 }) => {
   const [showPopup, setShowPopup] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [isCompact, setIsCompact] = useState(true);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleMouseEnter = () => {
@@ -29,8 +33,24 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
   };
 
   useEffect(() => {
+    let queryContainer: HTMLElement | null = containerRef.current;
+    while (queryContainer?.parentElement && !queryContainer.classList.contains("@container")) {
+      queryContainer = queryContainer.parentElement;
+    }
+    const observedElement = queryContainer ?? containerRef.current;
+    if (!observedElement) return;
+
+    const updateCompactState = () => {
+      setIsCompact(observedElement.getBoundingClientRect().width < 440);
+    };
+    updateCompactState();
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(updateCompactState)
+      : null;
+    observer?.observe(observedElement);
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      observer?.disconnect();
     };
   }, []);
 
@@ -46,6 +66,7 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
 
   return (
     <div
+      ref={containerRef}
       className="relative flex items-center gap-1 shrink-0"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -77,9 +98,12 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
       </div>
 
       {/* Compact floating popover slider on narrow containers (< 440px) */}
-      {showPopup && (
-        <div
-          className="@[440px]:hidden absolute bottom-full right-0 mb-2 px-2.5 py-2 bg-surface-elevated/95 border border-white/10 backdrop-blur-md rounded-xl shadow-2xl flex items-center gap-2 z-50 animate-in fade-in zoom-in-95 duration-100"
+      {showPopup && isCompact && (
+        <OverlayPopover
+          anchorRef={containerRef}
+          panelRef={popupRef}
+          placement="top-end"
+          className="@[440px]:hidden px-2.5 py-2 bg-surface-elevated/95 border border-white/10 backdrop-blur-md rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in zoom-in-95 duration-100"
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
@@ -98,7 +122,7 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
           <span className="text-[10px] text-text-muted font-mono w-7 text-right select-none">
             {isMuted ? "0%" : `${volume}%`}
           </span>
-        </div>
+        </OverlayPopover>
       )}
     </div>
   );

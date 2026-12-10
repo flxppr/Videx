@@ -1,5 +1,6 @@
 import React from "react";
 import { useMediaJobStore } from "@/store/mediaJobStore";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 export const AudioStreamPicker: React.FC = () => {
   const request = useMediaJobStore((state) => state.pickerRequest);
@@ -8,7 +9,8 @@ export const AudioStreamPicker: React.FC = () => {
   if (!request) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45" onMouseDown={closePicker}>
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/45" onMouseDown={closePicker}>
       <div className="w-[360px] rounded-lg border border-border bg-surface-raised p-4 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
         <div className="mb-3 text-sm font-semibold text-foreground">Choose audio stream</div>
         <div className="space-y-2">
@@ -22,5 +24,6 @@ export const AudioStreamPicker: React.FC = () => {
         <button type="button" className="mt-3 text-xs text-muted-foreground hover:text-foreground" onClick={closePicker}>Cancel</button>
       </div>
     </div>
+    </OverlayPortal>
   );
 };

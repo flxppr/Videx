@@ -9,11 +9,12 @@
  * - Single getUserMedia call shared by video, mic VU metering, and recorder
  *   (eliminates macOS AVCaptureSession contention).
  * - Live aspect-ratio container with `object-cover` and selfie mirroring (`scale-x-[-1]`).
- * - MediaRecorder captures raw video stream; on stop, Clypra's Rust backend
+ * - MediaRecorder captures raw video stream; on stop, Videx's Rust backend
  *   (`process_camera_recording`) center-crops to target aspect ratio and exports clean MP4.
  */
 
 import React, { useEffect, useRef, useCallback, useState } from "react";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Camera,
@@ -793,7 +794,8 @@ export const CameraRecordingModal: React.FC<CameraRecordingModalProps> = ({
   const isInitializing = previewState === "initializing";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl">
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/90 backdrop-blur-xl">
       {/* Close button */}
       {!isRecording && (
         <button
@@ -1097,5 +1099,6 @@ export const CameraRecordingModal: React.FC<CameraRecordingModalProps> = ({
         )}
       </div>
     </div>
+    </OverlayPortal>
   );
 };

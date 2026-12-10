@@ -253,4 +253,4 @@ export const Slider: React.FC<SliderProps> = ({
   );
 };
 
-export const ClypraSlider = Slider;
+export const VidexSlider = Slider;

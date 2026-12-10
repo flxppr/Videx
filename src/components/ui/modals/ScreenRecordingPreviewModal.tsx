@@ -3,6 +3,7 @@ import { Play, Pause, Download, Edit3, X, Eye, EyeOff } from "lucide-react";
 import { useRecordingStore } from "@/store/recordingStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { AspectRatio } from "@/types";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 interface ScreenRecordingPreviewModalProps {
   isOpen: boolean;
@@ -292,7 +293,7 @@ export const ScreenRecordingPreviewModal: React.FC<ScreenRecordingPreviewModalPr
 
         const ext = screenPath.split(".").pop() || "webm";
         const selectedPath = await save({
-          defaultPath: `clypra_recording.${ext}`,
+          defaultPath: `videx_recording.${ext}`,
           filters: [{ name: "Video", extensions: [ext] }],
         });
 
@@ -322,7 +323,7 @@ export const ScreenRecordingPreviewModal: React.FC<ScreenRecordingPreviewModalPr
         // Browser fallback (no trim support)
         const a = document.createElement("a");
         a.href = videoSrc;
-        a.download = "clypra_recording.webm";
+        a.download = "videx_recording.webm";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -369,7 +370,8 @@ export const ScreenRecordingPreviewModal: React.FC<ScreenRecordingPreviewModalPr
   const playheadPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div className="fixed inset-0 z-1000 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="w-[600px] rounded-2xl bg-[#14141e]/95 border border-white/8 overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
         {/* Title bar */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/5 bg-[#1a1a26]/50">
@@ -516,5 +518,6 @@ export const ScreenRecordingPreviewModal: React.FC<ScreenRecordingPreviewModalPr
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };

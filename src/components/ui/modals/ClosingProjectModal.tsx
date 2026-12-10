@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 interface ClosingProjectModalProps {
   isOpen: boolean;
@@ -69,7 +70,8 @@ export const ClosingProjectModal: React.FC<ClosingProjectModalProps> = ({ isOpen
   const allCompleted = steps.every((s) => s.status === "completed");
 
   return (
-    <div className="fixed inset-0 z-9999 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
       <div className="bg-bg border border-border rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
         {/* Icon */}
         <div className="flex items-center justify-center w-14 h-14 rounded-full bg-accent/10 border border-accent/30 mb-5 mx-auto">
@@ -152,5 +154,6 @@ export const ClosingProjectModal: React.FC<ClosingProjectModalProps> = ({ isOpen
         )}
       </div>
     </div>
+    </OverlayPortal>
   );
 };

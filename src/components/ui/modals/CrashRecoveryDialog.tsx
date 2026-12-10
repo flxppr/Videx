@@ -1,4 +1,5 @@
 import type { RecoverySnapshot } from "@/core/runtime/CrashRecoveryService";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 interface CrashRecoveryDialogProps {
   isOpen: boolean;
@@ -12,7 +13,8 @@ export const CrashRecoveryDialog: React.FC<CrashRecoveryDialogProps> = ({ isOpen
   if (!isOpen || !snapshot) return null;
 
   return (
-    <div id="crash-recovery-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="crash-recovery-title" className="fixed inset-0 z-9999 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <OverlayPortal>
+    <div id="crash-recovery-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="crash-recovery-title" className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
       <div className="bg-bg border border-border rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
         {/* Icon */}
         <div className="flex items-center justify-center w-14 h-14 rounded-full bg-accent/10 border border-accent/30 mb-5 mx-auto">
@@ -58,5 +60,6 @@ export const CrashRecoveryDialog: React.FC<CrashRecoveryDialogProps> = ({ isOpen
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };

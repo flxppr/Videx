@@ -155,4 +155,4 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   );
 };
 
-export const ClypraProgressBar = ProgressBar;
+export const VidexProgressBar = ProgressBar;

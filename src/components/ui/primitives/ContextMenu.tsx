@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
+import { OverlayPortal } from "./OverlayPortal";
 
 export interface ContextMenuItem {
   id?: string;
@@ -181,30 +182,32 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       : [];
 
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      data-testid="context-menu"
-      className="fixed z-[1000] bg-surface-floating/95 backdrop-blur-md border border-border/80 rounded-lg shadow-2xl min-w-52 max-w-72 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-black/40 overflow-y-auto scrollbar-thin"
-      style={{
-        left: `${menuStyle.left}px`,
-        top: `${menuStyle.top}px`,
-        maxHeight: menuStyle.maxHeight ? `${menuStyle.maxHeight}px` : undefined,
-        visibility: menuStyle.visibility,
-      }}
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {renderedGroups.map((grp, gIdx) => (
-        <div key={gIdx} className={gIdx > 0 ? "pt-1 mt-1 border-t border-white/8" : ""}>
-          {grp.title && (
-            <div className="px-3 py-0.5 text-[10px] font-semibold text-text-muted/60 uppercase tracking-wider">
-              {grp.title}
-            </div>
-          )}
-          {grp.items.map((item, itemIdx) => renderItem(item, itemIdx))}
-        </div>
-      ))}
-    </div>
+    <OverlayPortal>
+      <div
+        ref={menuRef}
+        role="menu"
+        data-testid="context-menu"
+        className="videx-context-menu fixed bg-surface-floating/95 backdrop-blur-md border border-border/80 rounded-lg shadow-2xl min-w-52 max-w-72 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-black/40 overflow-y-auto scrollbar-thin"
+        style={{
+          left: `${menuStyle.left}px`,
+          top: `${menuStyle.top}px`,
+          maxHeight: menuStyle.maxHeight ? `${menuStyle.maxHeight}px` : undefined,
+          visibility: menuStyle.visibility,
+        }}
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {renderedGroups.map((grp, gIdx) => (
+          <div key={gIdx} className={gIdx > 0 ? "pt-1 mt-1 border-t border-white/8" : ""}>
+            {grp.title && (
+              <div className="px-3 py-0.5 text-[10px] font-semibold text-text-muted/60 uppercase tracking-wider">
+                {grp.title}
+              </div>
+            )}
+            {grp.items.map((item, itemIdx) => renderItem(item, itemIdx))}
+          </div>
+        ))}
+      </div>
+    </OverlayPortal>
   );
 };

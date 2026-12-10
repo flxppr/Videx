@@ -1,6 +1,7 @@
 import React from "react";
 import { AlertTriangle, Check, LoaderCircle } from "lucide-react";
 import { useProjectStore, type ProjectInitializationPhase } from "@/store/projectStore";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 const phases: Array<{ id: ProjectInitializationPhase; label: string }> = [
   { id: "preparing", label: "Prepare project" },
@@ -26,8 +27,9 @@ export const ProjectLoadingModal: React.FC = () => {
   const currentIndex = phaseIndex(initialization.phase);
 
   return (
+    <OverlayPortal>
     <div
-      className="fixed inset-0 z-10000 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+      className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm"
       role={hasError ? "alertdialog" : "dialog"}
       aria-modal="true"
       aria-busy={!hasError}
@@ -75,5 +77,6 @@ export const ProjectLoadingModal: React.FC = () => {
         {!hasError && <p className="mt-6 text-center text-xs text-text-muted">Editing is locked until the preview session is ready.</p>}
       </div>
     </div>
+    </OverlayPortal>
   );
 };

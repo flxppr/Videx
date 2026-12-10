@@ -11,6 +11,7 @@ import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideo
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { getColorScopesWorkerClient } from "@/core/workers/colorScopesWorkerClient";
 import { isTauriRuntime } from "@/lib/platform/tauri";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 interface VideoScopesModalProps {
   isOpen: boolean;
@@ -142,7 +143,8 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed bottom-20 right-6 z-50 w-96 bg-[#121318]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden flex flex-col transition-all animate-in fade-in zoom-in-95">
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed bottom-20 right-6 w-96 bg-[#121318]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden flex flex-col transition-all animate-in fade-in zoom-in-95">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-white/2">
         <div className="flex items-center gap-2">
@@ -225,5 +227,6 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
         />
       </div>
     </div>
+    </OverlayPortal>
   );
 };

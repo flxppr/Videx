@@ -2,6 +2,7 @@ import React, { useRef } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useClickOutside } from "@/hooks";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
 
 interface PlaybackQualitySelectorProps {
   previewQuality: "full" | "high" | "medium" | "low";
@@ -17,8 +18,9 @@ export const PlaybackQualitySelector: React.FC<PlaybackQualitySelectorProps> = (
   setPreviewQuality,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(containerRef, () => setQualityMenuOpen(false), {
+  useClickOutside([containerRef, menuRef], () => setQualityMenuOpen(false), {
     enabled: qualityMenuOpen,
   });
 
@@ -40,8 +42,11 @@ export const PlaybackQualitySelector: React.FC<PlaybackQualitySelectorProps> = (
         <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
       </button>
       {qualityMenuOpen && (
-        <div
-          className="absolute bottom-full left-0 z-50 mb-1.5 w-[280px] overflow-hidden rounded-xl border border-border bg-surface-floating/95 backdrop-blur-xl py-1.5 text-text-primary shadow-2xl animate-in fade-in zoom-in-95 duration-100"
+        <OverlayPopover
+          anchorRef={containerRef}
+          panelRef={menuRef}
+          placement="top-start"
+          className="w-[280px] overflow-hidden rounded-xl border border-border bg-surface-floating/95 backdrop-blur-xl py-1.5 text-text-primary shadow-2xl animate-in fade-in zoom-in-95 duration-100"
           role="listbox"
         >
           <div className="px-1.5 space-y-0.5">
@@ -97,7 +102,7 @@ export const PlaybackQualitySelector: React.FC<PlaybackQualitySelectorProps> = (
               </button>
             ))}
           </div>
-        </div>
+        </OverlayPopover>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
+import { OverlayPortal } from "./OverlayPortal";
 
 export interface BottomSheetProps {
   isOpen: boolean;
@@ -27,7 +28,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-10000 flex flex-col justify-end">
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed inset-0 flex flex-col justify-end">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/70 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
@@ -67,5 +69,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };

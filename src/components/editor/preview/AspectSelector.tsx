@@ -4,6 +4,7 @@ import { AspectRatio, PREVIEW_ASPECT_LABEL } from "@/types";
 import { AspectMenuRow } from "../../ui/AspectRatio";
 import { cn } from "@/lib/utils";
 import { useClickOutside } from "@/hooks";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
 
 const PREVIEW_ASPECT_RATIO: Record<AspectRatio, number | null> = {
   original: null,
@@ -54,8 +55,9 @@ export const AspectSelector: React.FC<AspectSelectorProps> = ({
   canvasHeight,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(containerRef, () => setAspectMenuOpen(false), {
+  useClickOutside([containerRef, menuRef], () => setAspectMenuOpen(false), {
     enabled: aspectMenuOpen,
   });
 
@@ -79,8 +81,11 @@ export const AspectSelector: React.FC<AspectSelectorProps> = ({
         <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
       </button>
       {aspectMenuOpen && (
-        <div
-          className="absolute bottom-full right-0 z-50 mb-1.5 w-[200px] overflow-hidden rounded-xl border border-border bg-surface-floating/95 backdrop-blur-xl py-1 text-text-primary shadow-2xl animate-in fade-in zoom-in-95 duration-100"
+        <OverlayPopover
+          anchorRef={containerRef}
+          panelRef={menuRef}
+          placement="top-end"
+          className="w-[200px] overflow-hidden rounded-xl border border-border bg-surface-floating/95 backdrop-blur-xl py-1 text-text-primary shadow-2xl animate-in fade-in zoom-in-95 duration-100"
           role="listbox"
         >
           <div className="px-1">
@@ -117,7 +122,7 @@ export const AspectSelector: React.FC<AspectSelectorProps> = ({
               />
             ))}
           </div>
-        </div>
+        </OverlayPopover>
       )}
     </div>
   );

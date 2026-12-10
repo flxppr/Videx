@@ -4,6 +4,7 @@ import { useSettingsStore, type LayoutPreset } from "@/store/settingsStore";
 import { useClickOutside } from "@/hooks";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
 import { forceRepaintNativeProgramPreview } from "@/components/editor/preview/NativeProgramPreview";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
 
 interface PresetOption {
   id: LayoutPreset;
@@ -15,10 +16,11 @@ interface PresetOption {
 export const LayoutPresetMenu: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
   const layoutPreset = useSettingsStore((s) => s.layoutPreset);
   const setLayoutPreset = useSettingsStore((s) => s.setLayoutPreset);
 
-  useClickOutside(menuRef, () => setIsOpen(false), { enabled: isOpen });
+  useClickOutside([menuRef, menuPanelRef], () => setIsOpen(false), { enabled: isOpen });
 
   useEffect(() => {
     if (isOpen) {
@@ -416,16 +418,12 @@ export const LayoutPresetMenu: React.FC = () => {
       </button>
 
       {isOpen && (
-        <>
-          {/* Global click-outside overlay */}
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setIsOpen(false)}
-            onPointerDown={() => setIsOpen(false)}
-          />
-
-          {/* Modal dropdown panel */}
-          <div className="absolute right-0 top-full mt-1.5 z-50 w-80 max-h-[85vh] overflow-y-auto scrollbar-thin rounded-xl bg-surface-floating/95 border border-border shadow-2xl backdrop-blur-xl p-2 animate-in fade-in zoom-in-95 duration-150">
+        <OverlayPopover
+          anchorRef={menuRef}
+          panelRef={menuPanelRef}
+          placement="bottom-end"
+          className="w-80 max-h-[85vh] overflow-y-auto scrollbar-thin rounded-xl bg-surface-floating/95 border border-border shadow-2xl backdrop-blur-xl p-2 animate-in fade-in zoom-in-95 duration-150"
+        >
             <div className="px-2 py-1.5 border-b border-white/6 mb-1">
               <div className="text-[11px] font-semibold text-text-primary uppercase tracking-wider">
                 Workspace Layouts
@@ -473,8 +471,7 @@ export const LayoutPresetMenu: React.FC = () => {
                 );
               })}
             </div>
-          </div>
-        </>
+        </OverlayPopover>
       )}
     </div>
   );

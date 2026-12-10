@@ -113,4 +113,25 @@ describe("ContextMenu Positioning and Collision Detection", () => {
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
     }
   });
+
+  it("mounts outside editor stacking contexts when the application overlay root exists", () => {
+    const overlayRoot = document.createElement("div");
+    overlayRoot.id = "overlay-root";
+    document.body.appendChild(overlayRoot);
+
+    const { unmount } = render(
+      <ContextMenu
+        items={[{ label: "Delete", onClick: vi.fn() }]}
+        position={{ x: 40, y: 40 }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    try {
+      expect(screen.getByRole("menu").parentElement).toBe(overlayRoot);
+    } finally {
+      unmount();
+      overlayRoot.remove();
+    }
+  });
 });

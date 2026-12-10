@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 
 interface UnsavedChangesDialogProps {
   isOpen: boolean;
@@ -41,12 +42,13 @@ export const UnsavedChangesDialog: React.FC<UnsavedChangesDialogProps> = ({
   if (!isOpen) return null;
 
   return (
+    <OverlayPortal>
     <div
       id="unsaved-changes-dialog-overlay"
       role="dialog"
       aria-modal="true"
       aria-labelledby="unsaved-changes-title"
-      className="fixed inset-0 z-9999 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm"
     >
       <div className="bg-bg border border-border rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
         {/* Icon */}
@@ -106,5 +108,6 @@ export const UnsavedChangesDialog: React.FC<UnsavedChangesDialogProps> = ({
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };
