@@ -28,9 +28,7 @@ use diagnostics::crash_handler::{
     get_unreported_crashes, mark_crash_reported, purge_crash_reports,
 };
 use diagnostics::{
-    append_perf_log_entries, close_perf_log_session, list_perf_log_files, mark_perf_log_uploaded,
-    open_perf_log_session, purge_perf_logs, read_perf_log_file, upload_pending_perf_logs,
-    upload_perf_log_session,
+    append_perf_log_entries, close_perf_log_session, open_perf_log_session, purge_perf_logs,
 };
 use thumbnail_engine::init_thumbnail_engine;
 
@@ -268,19 +266,70 @@ pub fn run() {
             {
                 let gpu_handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    // Use PRIMARY backends only — avoids scanning Vulkan/OpenGL drivers
-                    // that can stall for seconds on some Windows GPU configurations.
+                    // Prefer DX12 for the D3D11VA/DXGI zero-copy path, but keep
+                    // Vulkan available as a controlled session fallback when a
+                    // DX12 device cannot be created on the current driver.
                     #[cfg(target_os = "windows")]
-                    let backends = wgpu::Backends::DX12;
-                    #[cfg(not(target_os = "windows"))]
-                    let backends = wgpu::Backends::PRIMARY;
+                    let gpu_result = if std::env::var("CLYPRA_FORCE_VULKAN").as_deref() == Ok("1")
+                    {
+                        // Diagnostic-only A/B switch. The default path below remains
+                        // unchanged: DX12 is preferred and Vulkan is only attempted
+                        // when DX12 device initialization fails.
+                        log::warn!(
+                            "[gpu][ab] CLYPRA_FORCE_VULKAN=1; running the existing Vulkan adapter path for comparison"
+                        );
+                        let vulkan_instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                            backends: wgpu::Backends::VULKAN,
+                            ..Default::default()
+                        });
+                        crate::wgpu_compositor::GpuContext::select_best_gpu(&vulkan_instance)
+                            .await
+                    } else {
+                        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                            backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN,
+                            ..Default::default()
+                        });
+                        let initial_result =
+                            crate::wgpu_compositor::GpuContext::select_best_gpu(&instance).await;
 
-                    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-                        backends,
-                        ..Default::default()
-                    });
-                    let gpu_result =
-                        crate::wgpu_compositor::GpuContext::select_best_gpu(&instance).await;
+                        // Keep the fast DX12 path as the first choice. If device
+                        // creation fails, retry once with a fresh Vulkan instance
+                        // for this session. A fresh instance is important here:
+                        // repeatedly switching backends on the same failed device
+                        // can retain the original DXGI failure state.
+                        match initial_result {
+                            Ok(context) => Ok(context),
+                            Err(dx12_error) => {
+                                log::warn!(
+                                    "[gpu] DX12 initialization failed; attempting one Vulkan fallback: {dx12_error}"
+                                );
+                                let fallback_instance = wgpu::Instance::new(
+                                    &wgpu::InstanceDescriptor {
+                                        backends: wgpu::Backends::VULKAN,
+                                        ..Default::default()
+                                    },
+                                );
+                                crate::wgpu_compositor::GpuContext::select_best_gpu(
+                                    &fallback_instance,
+                                )
+                                .await
+                                .map_err(|vulkan_error| {
+                                    format!(
+                                        "DX12 initialization failed: {dx12_error}; Vulkan fallback failed: {vulkan_error}"
+                                    )
+                                })
+                            }
+                        }
+                    };
+
+                    #[cfg(not(target_os = "windows"))]
+                    let gpu_result = {
+                        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                            backends: wgpu::Backends::PRIMARY,
+                            ..Default::default()
+                        });
+                        crate::wgpu_compositor::GpuContext::select_best_gpu(&instance).await
+                    };
 
                     let status_arc = gpu_handle
                         .try_state::<Arc<Mutex<native_core::NativeGpuRuntimeStatus>>>()
@@ -298,19 +347,41 @@ pub fn run() {
                                     );
                                 }
                             }
+                            if let Some(status) = status_arc.clone() {
+                                gpu_ctx.install_runtime_diagnostics(status);
+                            }
+                            gpu_ctx.mark_phase("lut_identity_texture_upload");
                             let identity =
                                 crate::wgpu_compositor::lut_texture::GpuLut3D::default_identity(
                                     &gpu_ctx.device,
                                     &gpu_ctx.queue,
                                 );
+                            if let Err(error) = gpu_ctx.checkpoint("after_lut_identity_upload") {
+                                log::error!("[gpu] compositor initialization stopped: {error}");
+                                if let Some(status) = &status_arc {
+                                    if let Ok(mut status) = status.lock() {
+                                        status.mark_failed(error);
+                                    }
+                                }
+                                return;
+                            }
                             let lut_cache = Arc::new(crate::commands::lut::LutCache {
                                 luts: dashmap::DashMap::new(),
                                 default_identity: Arc::new(identity),
                             });
                             let gpu_ctx = Arc::new(gpu_ctx);
-                            let preview_session = Arc::new(tokio::sync::Mutex::new(
-                                crate::wgpu_compositor::NativePreviewSession::new(gpu_ctx.clone()),
-                            ));
+                            let preview_session = match crate::wgpu_compositor::NativePreviewSession::new(gpu_ctx.clone()) {
+                                Ok(session) => Arc::new(tokio::sync::Mutex::new(session)),
+                                Err(error) => {
+                                    log::error!("[gpu] compositor initialization stopped: {error}");
+                                    if let Some(status) = &status_arc {
+                                        if let Ok(mut status) = status.lock() {
+                                            status.mark_failed(error);
+                                        }
+                                    }
+                                    return;
+                                }
+                            };
                             gpu_handle.manage(gpu_ctx);
                             gpu_handle.manage(preview_session);
                             gpu_handle.manage(lut_cache);
@@ -511,16 +582,11 @@ pub fn run() {
             get_unreported_crashes,
             mark_crash_reported,
             purge_crash_reports,
-            // ── Session performance log (file-based, one upload per session) ─────
+            // ── Session performance log (local file only) ───────────────────────
             open_perf_log_session,
             append_perf_log_entries,
             close_perf_log_session,
-            upload_perf_log_session,
-            upload_pending_perf_logs,
-            list_perf_log_files,
             purge_perf_logs,
-            read_perf_log_file,
-            mark_perf_log_uploaded,
             // Phone ↔ laptop file transfer (LocalSend protocol)
             get_transfer_service_status,
             get_discovered_devices,

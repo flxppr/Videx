@@ -107,6 +107,15 @@ impl NativeGpuRuntimeStatus {
     pub fn set_surface_available(&mut self, available: bool) {
         self.surface_available = available;
     }
+
+    /// Preserve the adapter identity while exposing a runtime failure to the
+    /// webview.  Device-loss callbacks can arrive after initialization, so
+    /// clearing the adapter fields would make the diagnostic much less useful.
+    pub fn mark_failed(&mut self, reason: String) {
+        self.state = NativeGpuRuntimeState::Failed;
+        self.available = false;
+        self.failure_reason = Some(reason);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -217,6 +226,27 @@ mod tests {
         assert_eq!(status.state, NativeGpuRuntimeState::Ready);
         assert!(status.available);
         assert!(status.surface_available);
+    }
+
+    #[test]
+    fn runtime_failure_preserves_adapter_identity() {
+        let mut status = NativeGpuRuntimeStatus::ready(
+            "RX 7600 XT".to_string(),
+            "Dx12".to_string(),
+            "DiscreteGpu".to_string(),
+            true,
+        );
+
+        status.mark_failed("DXGI_ERROR_DEVICE_REMOVED".to_string());
+
+        assert_eq!(status.state, NativeGpuRuntimeState::Failed);
+        assert!(!status.available);
+        assert_eq!(status.adapter_name.as_deref(), Some("RX 7600 XT"));
+        assert_eq!(status.backend.as_deref(), Some("Dx12"));
+        assert_eq!(
+            status.failure_reason.as_deref(),
+            Some("DXGI_ERROR_DEVICE_REMOVED")
+        );
     }
 
     #[test]

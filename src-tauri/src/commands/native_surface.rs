@@ -44,7 +44,7 @@ impl NativeSurfaceRuntime {
 
     pub(crate) fn acquire_current_texture(
         &mut self,
-        device: &wgpu::Device,
+        gpu: &GpuContext,
     ) -> Result<wgpu::SurfaceTexture, String> {
         let surface = self
             .surface
@@ -59,7 +59,22 @@ impl NativeSurfaceRuntime {
                     .as_ref()
                     .ok_or_else(|| "Native surface has no recovery configuration".to_string())?
                     .clone();
-                surface.configure(device, &configuration);
+                gpu.mark_phase("native_surface_reconfiguration");
+                if gpu.is_device_lost() {
+                    return Err("Native surface cannot be reconfigured because the GPU device is lost".to_string());
+                }
+                let configure_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    surface.configure(&gpu.device, &configuration);
+                }));
+                if let Err(payload) = configure_result {
+                    return Err(format!(
+                        "Native surface reconfiguration failed: {}",
+                        panic_payload_message(payload)
+                    ));
+                }
+                if gpu.is_device_lost() {
+                    return Err("Native surface was lost during reconfiguration".to_string());
+                }
                 surface
                     .get_current_texture()
                     .map_err(|error| format!("Native surface recovery failed: {error}"))
@@ -218,6 +233,25 @@ fn choose_present_mode(modes: &[wgpu::PresentMode]) -> Option<wgpu::PresentMode>
     modes.first().copied()
 }
 
+fn panic_payload_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else {
+        "wgpu surface configuration panicked with a non-string payload".to_string()
+    }
+}
+
+fn mark_surface_failure(app: &AppHandle, reason: String) {
+    log::error!("[native_surface] {reason}");
+    if let Some(status) = app.try_state::<Arc<Mutex<NativeGpuRuntimeStatus>>>() {
+        if let Ok(mut status) = status.lock() {
+            status.mark_failed(reason);
+        }
+    }
+}
+
 fn configure_surface(
     app: AppHandle,
     window: Window,
@@ -226,6 +260,21 @@ fn configure_surface(
     runtime: Arc<Mutex<NativeSurfaceRuntime>>,
 ) -> Result<NativeSurfaceProbe, String> {
     geometry.validate()?;
+
+    if gpu.is_device_lost() {
+        let diagnostic = gpu
+            .device_loss_diagnostic()
+            .map(|value| {
+                format!(
+                    "GPU device is already lost before native surface creation (phase={}, reason={}, message={})",
+                    value.phase, value.reason, value.message
+                )
+            })
+            .unwrap_or_else(|| "GPU device is already lost before native surface creation".to_string());
+        mark_surface_failure(&app, diagnostic.clone());
+        return Err(diagnostic);
+    }
+    gpu.mark_phase("native_surface_window_creation");
 
     let mut runtime_state = runtime.lock().unwrap_or_else(|poisoned| {
         let mut state = poisoned.into_inner();
@@ -379,17 +428,52 @@ fn configure_surface(
     }
 
     if runtime_state.surface.is_none() {
+        gpu.mark_phase("native_surface_creation");
         let surface = gpu
             .instance
             .create_surface(surface_window.clone())
             .map_err(|error| format!("Unable to create native wgpu surface: {error}"))?;
         runtime_state.surface = Some(surface);
     }
+    if let Err(error) = gpu.checkpoint("after_native_surface_creation") {
+        mark_surface_failure(&app, error.clone());
+        return Err(error);
+    }
     let surface = runtime_state
         .surface
         .as_ref()
         .ok_or_else(|| "Native surface was not retained after creation".to_string())?;
+    gpu.mark_phase("native_surface_capabilities");
     let capabilities = surface.get_capabilities(&gpu.adapter);
+    log::info!(
+        "[native_surface] adapter compatibility: adapter='{}' vendor=0x{:04x} device=0x{:04x} backend={} formats={:?} present_modes={:?} alpha_modes={:?}",
+        gpu.info.name,
+        gpu.info.vendor_id,
+        gpu.info.device_id,
+        gpu.info.backend,
+        capabilities.formats,
+        capabilities.present_modes,
+        capabilities.alpha_modes,
+    );
+    if capabilities.formats.is_empty()
+        || capabilities.present_modes.is_empty()
+        || capabilities.alpha_modes.is_empty()
+    {
+        let reason = format!(
+            "Native preview adapter/surface mismatch: adapter='{}' backend={} returned no complete surface capabilities (formats={}, present_modes={}, alpha_modes={})",
+            gpu.info.name,
+            gpu.info.backend,
+            capabilities.formats.len(),
+            capabilities.present_modes.len(),
+            capabilities.alpha_modes.len(),
+        );
+        mark_surface_failure(&app, reason.clone());
+        return Err(reason);
+    }
+    if let Err(error) = gpu.checkpoint("after_native_surface_capabilities") {
+        mark_surface_failure(&app, error.clone());
+        return Err(error);
+    }
     let format = choose_surface_format(&capabilities.formats)
         .ok_or_else(|| "Native surface has no supported texture formats".to_string())?;
     let present_mode = choose_present_mode(&capabilities.present_modes)
@@ -410,11 +494,83 @@ fn configure_surface(
         alpha_mode,
         view_formats: vec![],
     };
-    surface.configure(&gpu.device, &configuration);
+    log::info!(
+        "[native_surface] configuration prepared: width={} height={} format={:?} present_mode={:?} alpha_mode={:?} usage={:?} desired_maximum_frame_latency={}",
+        configuration.width,
+        configuration.height,
+        configuration.format,
+        configuration.present_mode,
+        configuration.alpha_mode,
+        configuration.usage,
+        configuration.desired_maximum_frame_latency,
+    );
+    gpu.mark_phase("native_surface_pre_configuration_checkpoint");
+    gpu.log_backend_device_status("before_native_surface_configuration_checkpoint");
+    if let Err(error) = gpu.checkpoint("before_native_surface_configuration") {
+        mark_surface_failure(&app, error.clone());
+        return Err(error);
+    }
+    gpu.log_backend_device_status("before_surface_configure");
+    gpu.mark_phase("native_surface_configuration");
+    if gpu.is_device_lost() {
+        let diagnostic = gpu
+            .device_loss_diagnostic()
+            .map(|value| {
+                format!(
+                    "GPU device was lost before native surface configuration (phase={}, reason={}, message={})",
+                    value.phase, value.reason, value.message
+                )
+            })
+            .unwrap_or_else(|| "GPU device was lost before native surface configuration".to_string());
+        mark_surface_failure(&app, diagnostic.clone());
+        return Err(diagnostic);
+    }
+
+    // wgpu reports a lost parent device as a validation panic from
+    // Surface::configure on some DX12 paths. Convert that backend failure into
+    // an actionable preview error while retaining the original panic text in
+    // diagnostics; never let it unwind through the Tauri command boundary.
+    let configure_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        surface.configure(&gpu.device, &configuration);
+    }));
+    gpu.log_backend_device_status("after_surface_configure");
+    if let Err(payload) = configure_result {
+        let panic_message = panic_payload_message(payload);
+        let diagnostic = gpu
+            .device_loss_diagnostic()
+            .map(|value| {
+                format!(
+                    "Native surface configuration failed after GPU loss (phase={}, reason={}, message={}, wgpu={panic_message})",
+                    value.phase, value.reason, value.message
+                )
+            })
+            .unwrap_or_else(|| {
+                format!(
+                    "Native surface configuration failed (adapter='{}', backend={}, wgpu={panic_message})",
+                    gpu.info.name, gpu.info.backend
+                )
+            });
+        mark_surface_failure(&app, diagnostic.clone());
+        return Err(diagnostic);
+    }
+    if gpu.is_device_lost() {
+        let diagnostic = gpu
+            .device_loss_diagnostic()
+            .map(|value| {
+                format!(
+                    "GPU device was lost during native surface configuration (phase={}, reason={}, message={})",
+                    value.phase, value.reason, value.message
+                )
+            })
+            .unwrap_or_else(|| "GPU device was lost during native surface configuration".to_string());
+        mark_surface_failure(&app, diagnostic.clone());
+        return Err(diagnostic);
+    }
 
     // Prewarm CAMetalLayer / DXGI swapchain allocation during configuration so the
     // initial backbuffer lock latency (~200-300ms on first mount) is absorbed
     // during setup rather than blocking the first frame tick.
+    gpu.mark_phase("native_surface_prewarm");
     if let Ok(surface_texture) = surface.get_current_texture() {
         let view = surface_texture
             .texture
@@ -442,6 +598,20 @@ fn configure_surface(
         }
         gpu.queue.submit(std::iter::once(encoder.finish()));
         surface_texture.present();
+    }
+
+    if gpu.is_device_lost() {
+        let diagnostic = gpu
+            .device_loss_diagnostic()
+            .map(|value| {
+                format!(
+                    "GPU device was lost during native surface prewarm (phase={}, reason={}, message={})",
+                    value.phase, value.reason, value.message
+                )
+            })
+            .unwrap_or_else(|| "GPU device was lost during native surface prewarm".to_string());
+        mark_surface_failure(&app, diagnostic.clone());
+        return Err(diagnostic);
     }
 
     let probe = NativeSurfaceProbe {
@@ -684,5 +854,13 @@ mod tests {
 
         runtime.reset();
         assert!(!runtime.is_shown());
+    }
+
+    #[test]
+    fn panic_payload_message_preserves_wgpu_validation_text() {
+        let message = panic_payload_message(Box::new(
+            "Parent device is lost during Surface::configure".to_string(),
+        ));
+        assert!(message.contains("Parent device is lost"));
     }
 }
