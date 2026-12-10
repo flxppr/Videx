@@ -1,8 +1,16 @@
 # Cargo build configuration
-# Automatically configure FFMPEG_DIR and PKG_CONFIG_PATH for builds from project root
+# Automatically configure the static FFmpeg development dependency for the
+# Windows MSVC build from the project root. Unix builds can override FFMPEG_DIR
+# in their environment after running scripts/setup-ffmpeg.sh.
 
 [env]
 CMAKE_OSX_DEPLOYMENT_TARGET = "11.0"
 MACOSX_DEPLOYMENT_TARGET = "11.0"
-FFMPEG_DIR = { value = "src-tauri/ffmpeg-static", relative = true }
-PKG_CONFIG_PATH = { value = "src-tauri/ffmpeg-static/lib/pkgconfig", relative = true }
+FFMPEG_DIR = { value = "vcpkg_installed/x64-windows-static-md", relative = true }
+PKG_CONFIG_PATH = { value = "vcpkg_installed/x64-windows-static-md/lib/pkgconfig", relative = true }
+LIBCLANG_PATH = { value = ".tools/llvm-19.1.7/bin", relative = true }
+# Keep C++ dependencies such as whisper.cpp on the same dynamic MSVC CRT as
+# the Rust/Tauri host binary. This avoids MT/MD duplicate-runtime link errors.
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreadedDLL"
+
+[target.x86_64-pc-windows-msvc]

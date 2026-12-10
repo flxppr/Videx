@@ -7,8 +7,14 @@
 # Applied on all platforms — cmake ignores these on non-Apple targets
 CMAKE_OSX_DEPLOYMENT_TARGET = "11.0"
 MACOSX_DEPLOYMENT_TARGET = "11.0"
-# Automatically configure FFMPEG_DIR for local builds using bundled static FFmpeg libraries.
-# Environment variables set in the shell will override this default if specified.
-FFMPEG_DIR = { value = "ffmpeg-static", relative = true }
-PKG_CONFIG_PATH = { value = "ffmpeg-static/lib/pkgconfig", relative = true }
+# Automatically configure FFMPEG_DIR for local Windows MSVC builds. Unix
+# builds can override FFMPEG_DIR in their environment after running
+# setup-ffmpeg.sh.
+FFMPEG_DIR = { value = "../vcpkg_installed/x64-windows-static-md", relative = true }
+PKG_CONFIG_PATH = { value = "../vcpkg_installed/x64-windows-static-md/lib/pkgconfig", relative = true }
+LIBCLANG_PATH = { value = "../.tools/llvm-19.1.7/bin", relative = true }
+# Keep whisper.cpp on the same dynamic MSVC CRT as the Tauri host binary.
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreadedDLL"
+
+[target.x86_64-pc-windows-msvc]
 

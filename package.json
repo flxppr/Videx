@@ -1,16 +1,9 @@
 {
-  "name": "clypra",
+  "name": "videx",
   "version": "1.5.3",
-  "description": "A modern, open-source video editor built with Tauri, React, and TypeScript",
-  "author": "Clypra Contributors",
+  "description": "A lightweight, offline-first desktop video editor built with Tauri, React, and TypeScript",
+  "author": "Videx Contributors",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/AIEraDev/clypra.git"
-  },
-  "bugs": {
-    "url": "https://github.com/AIEraDev/clypra/issues"
-  },
   "keywords": [
     "video-editor",
     "tauri",
@@ -24,7 +17,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "setup:ffmpeg": "bash scripts/setup-ffmpeg.sh",
+    "setup:ffmpeg": "node scripts/setup-ffmpeg.mjs",
+    "setup:ffmpeg:windows": "powershell.exe -ExecutionPolicy Bypass -File scripts/setup-ffmpeg.ps1",
+    "ensure:ffmpeg": "node scripts/ensure-ffmpeg.mjs",
     "setup:sidecars": "bash scripts/setup-sidecars.sh",
     "ensure:sidecars": "node scripts/ensure-sidecars.mjs",
     "verify:sidecars": "node scripts/verify-sidecars.mjs",

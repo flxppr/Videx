@@ -10,6 +10,8 @@ node_modules/
 # Tauri-specific
 src-tauri/target/
 src-tauri/ffmpeg-static/
+.tools/
+vcpkg_installed/
 
 # Logs and temp files
 *.log

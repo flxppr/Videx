@@ -1,5 +1,5 @@
 #!/bin/bash
-# setup-ffmpeg.sh — Ensure static FFmpeg 8.0 libraries exist for Clypra native builds.
+# setup-ffmpeg.sh — Ensure static FFmpeg libraries exist for Unix native builds.
 #
 # This script builds a minimal, self-contained static FFmpeg if src-tauri/ffmpeg-static
 # does not already exist.
@@ -18,7 +18,7 @@ if [ -f "$TARGET_DIR/lib/libavcodec.a" ] && [ -f "$TARGET_DIR/lib/libavformat.a"
   exit 0
 fi
 
-echo "📦 Static FFmpeg not found. Building static FFmpeg 8.0 for Clypra..."
+echo "📦 Static FFmpeg not found. Building static FFmpeg 8.0 for Videx..."
 
 TMP_BUILD_DIR="$(mktemp -d /tmp/ffmpeg-build.XXXXXX)"
 cleanup() {
