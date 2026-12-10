@@ -25,11 +25,15 @@ import {
   UnlinkAudioCommand,
 } from "@/core/history/commands/UnlinkAudioCommand";
 import {
+  DeleteTransitionCommand,
+  UpdateTransitionCommand,
+} from "@/core/history/commands/TransitionCommands";
+import {
   calculateClipDimensions,
   type ClipFitModeExtended,
 } from "@/lib/timeline/timelineClip";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
-import type { Clip, TextClip } from "@/types";
+import type { Clip, TextClip, TransitionTimelineItem } from "@/types";
 import { usePresetStore } from "@/store/presetStore";
 
 import { EmptyPropertiesState } from "./properties/EmptyPropertiesState";
@@ -37,6 +41,7 @@ import { TextStyleSection } from "./properties/TextStyleSection";
 import { TransformSection } from "./properties/TransformSection";
 import { MotionPresetSection } from "./properties/MotionPresetSection";
 import { AudioSection } from "./properties/AudioSection";
+import { VoiceIsolationSection } from "./properties/VoiceIsolationSection";
 import { TextAnimationControls } from "./properties/TextAnimationControls";
 import { EffectsFiltersSection } from "./properties/EffectsFiltersSection";
 import { TransitionSection } from "./properties/TransitionSection";
@@ -44,6 +49,7 @@ import { StickerSettingsSection } from "./properties/StickerSettingsSection";
 import { TimelineEffectSection } from "./properties/TimelineEffectSection";
 import { AdjustmentsSection } from "./properties/AdjustmentsSection";
 import { PlaybackSection } from "./properties/PlaybackSection";
+import { TrackingSection } from "./properties/TrackingSection";
 import { ChromaKeySection } from "./properties/ChromaKeySection";
 import {
   getPreviewInteractionCoordinator,
@@ -201,8 +207,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const clips = useTimelineStore((s) => s.clips);
   const tracks = useTimelineStore((s) => s.tracks);
   const transitions = useTimelineStore((s) => s.transitions);
-  const updateTransition = useTimelineStore((s) => s.updateTransition);
-  const removeTransition = useTimelineStore((s) => s.removeTransition);
   const mediaAssets = useProjectStore((s) => s.mediaAssets);
   const project = useProjectStore((s) => s.project);
   const execute = useHistoryStore((s) => s.execute);
@@ -473,15 +477,24 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   };
   const updatePreviewTransition = (
     id: string,
-    updates: Parameters<typeof updateTransition>[1],
+    updates: Partial<TransitionTimelineItem>,
   ) => {
+    const before = useTimelineStore
+      .getState()
+      .transitions.find((transition) => transition.id === id);
+    if (!before) return;
+    const after = { ...before, ...updates };
     const token = previewInteractionCoordinator.begin("property-edit");
-    updateTransition(id, updates);
+    execute(new UpdateTransitionCommand(before, after));
     previewInteractionCoordinator.commit(token);
   };
   const removePreviewTransition = (id: string) => {
+    const transition = useTimelineStore
+      .getState()
+      .transitions.find((item) => item.id === id);
+    if (!transition) return;
     const token = previewInteractionCoordinator.begin("property-edit");
-    removeTransition(id);
+    execute(new DeleteTransitionCommand(id, transition));
     previewInteractionCoordinator.commit(token);
   };
 
@@ -614,13 +627,13 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     selectedClip?.kind === "sticker" ||
     Boolean(selectedClip?.mediaId?.startsWith("sticker-"));
   const isVisualClip =
-    selectedAsset?.type === "video" || selectedAsset?.type === "image";
+    selectedAsset?.type === "video" || selectedAsset?.type === "image" || selectedClip?.kind === "video" || selectedClip?.kind === "image";
   // Audio library clips have kind="audio" and audioPath on the clip but no matching mediaAsset entry
   const isAudioClip =
     selectedAsset?.type === "audio" ||
     selectedClip?.kind === "audio" ||
     !!(selectedClip as any)?.audioPath;
-  const isVideoClip = selectedAsset?.type === "video"; // Video clips have audio tracks
+  const isVideoClip = selectedAsset?.type === "video" || selectedClip?.kind === "video"; // Video clips have audio tracks
   const isTextClip =
     selectedClip &&
     (selectedClip.kind === "text" ||
@@ -1001,27 +1014,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             />
           )}
 
-          {/* Audio properties (audio clips or video clips) */}
-          {hasAudioTrack && (
-            <AudioSection
-              selectedClip={selectedClip}
-              handleUpdate={handleUpdate}
-              onUnlink={
-                isVideoClip && !linkedAudio ? handleUnlinkAudio : undefined
-              }
-              onRelink={
-                sourceVideo
-                  ? handleRelinkAudio
-                  : linkedAudio
-                    ? () =>
-                        executePreviewCommand(
-                          new RelinkAudioCommand(selectedClip, linkedAudio),
-                        )
-                    : undefined
-              }
-            />
-          )}
-
           {/* Text Styling (text clip + text tab) */}
           {isTextClip && activePropertyTab === "text" && (
             <TextStyleSection
@@ -1045,6 +1037,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               clip={textClip}
               handleUpdate={handleUpdate}
               handleUpdateMultiple={handleUpdateMultiple}
+              canvasWidth={canvasWidth}
+              canvasHeight={canvasHeight}
             />
           )}
 
@@ -1062,6 +1056,41 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             />
           )}
 
+          {/* Video properties lead with the visual transform and playback
+              controls, matching the way a desktop editor is used. Audio and
+              analysis tools remain immediately below them. */}
+          {(isVideoClip || isAudioClip) && (
+            <PlaybackSection selectedClip={selectedClip} handleUpdate={handleUpdate} />
+          )}
+
+          {hasAudioTrack && (
+            <AudioSection
+              selectedClip={selectedClip}
+              handleUpdate={handleUpdate}
+              onUnlink={
+                isVideoClip && !linkedAudio ? handleUnlinkAudio : undefined
+              }
+              onRelink={
+                sourceVideo
+                  ? handleRelinkAudio
+                  : linkedAudio
+                    ? () =>
+                        executePreviewCommand(
+                          new RelinkAudioCommand(selectedClip, linkedAudio),
+                        )
+                    : undefined
+              }
+            />
+          )}
+
+          {hasAudioTrack && (selectedAsset?.type === "audio" || selectedAsset?.type === "video" || Boolean(selectedClip.audioPath)) && (
+            <VoiceIsolationSection selectedClip={selectedClip} selectedAsset={selectedAsset} />
+          )}
+
+          {(isVideoClip || isTextClip) && (
+            <TrackingSection selectedClip={selectedClip} selectedAsset={selectedAsset} />
+          )}
+
           {/* Motion & Animation Presets (Build-In, Build-Out, Loop) */}
           {isVisualClip && (
             <MotionPresetSection
@@ -1070,11 +1099,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               canvasWidth={canvasWidth}
               canvasHeight={canvasHeight}
             />
-          )}
-
-          {/* Playback speed, reverse, freeze frame */}
-          {(isVideoClip || isAudioClip) && (
-            <PlaybackSection selectedClip={selectedClip} />
           )}
 
           {/* Color Adjustments */}

@@ -55,4 +55,8 @@ pub struct Project {
     pub media_assets: Vec<serde_json::Value>,
     #[serde(default)]
     pub main_video_track_id: Option<String>,
+    /// Versioned face/object tracking results. Kept as JSON so the frontend
+    /// remains the owner of the evolving tracking schema.
+    #[serde(default)]
+    pub tracking_data: Vec<serde_json::Value>,
 }

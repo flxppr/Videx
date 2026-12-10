@@ -12,6 +12,9 @@ import { usePanelResize } from "@/hooks/usePanelResize";
 import { useSettingsStore } from "@/store/settingsStore";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CurveEditorModal } from "./curves/CurveEditorModal";
+import { useProjectStore } from "@/store/projectStore";
+import { useTimelineStore } from "@/store/timelineStore";
+import { useUIStore } from "@/store/uiStore";
 
 const SafeMediaPanel: React.FC<React.ComponentProps<typeof EnhancedMediaPanel>> = (props) => (
   <ErrorBoundary name="Media Library">
@@ -19,11 +22,28 @@ const SafeMediaPanel: React.FC<React.ComponentProps<typeof EnhancedMediaPanel>> 
   </ErrorBoundary>
 );
 
-const SafePropertiesPanel: React.FC<React.ComponentProps<typeof PropertiesPanel>> = (props) => (
-  <ErrorBoundary name="Properties Inspector">
-    <PropertiesPanel {...props} />
-  </ErrorBoundary>
-);
+const SafePropertiesPanel: React.FC<React.ComponentProps<typeof PropertiesPanel>> = (props) => {
+  const selectedClipIds = useUIStore((state) => state.selectedClipIds);
+  const clipCount = useTimelineStore((state) => state.clips.length);
+  const trackingCount = useProjectStore((state) => state.project?.trackingData?.length ?? 0);
+
+  return (
+    <ErrorBoundary
+      name="Properties Inspector"
+      onError={(error, errorInfo) => {
+        console.error("[Properties Inspector] render/update diagnostics", {
+          error,
+          componentStack: errorInfo.componentStack,
+          selectedClipIds,
+          clipCount,
+          trackingCount,
+        });
+      }}
+    >
+      <PropertiesPanel {...props} />
+    </ErrorBoundary>
+  );
+};
 
 const SafePreviewPanel: React.FC<React.ComponentProps<typeof PreviewPanel>> = (props) => (
   <ErrorBoundary name="Program Preview">

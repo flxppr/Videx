@@ -38,7 +38,14 @@ pub struct FrameInput {
     pub timestamp_ms: u64,
     /// Flat CHW pixel buffer, normalised to [0.0, 1.0].
     /// Expected shape: `[3 × width × height]`.
+    /// Legacy float path. New callers should use `pixels_u8` to reduce IPC
+    /// payload size; both represent NCHW RGB data.
+    #[serde(default)]
     pub pixels: Vec<f32>,
+    /// Quantized NCHW RGB data. The native tracker converts each byte to
+    /// `[0.0, 1.0]` immediately before ONNX inference.
+    #[serde(default)]
+    pub pixels_u8: Vec<u8>,
     pub width: usize,
     pub height: usize,
 }
@@ -91,7 +98,17 @@ pub async fn run_face_tracking(
     // Convert frame inputs
     let frames_data: Vec<(u64, Vec<f32>, (usize, usize))> = frames
         .into_iter()
-        .map(|f| (f.timestamp_ms, f.pixels, (f.width, f.height)))
+        .map(|f| {
+            let pixels = if f.pixels_u8.is_empty() {
+                f.pixels
+            } else {
+                f.pixels_u8
+                    .into_iter()
+                    .map(|value| value as f32 / 255.0)
+                    .collect()
+            };
+            (f.timestamp_ms, pixels, (f.width, f.height))
+        })
         .collect();
 
     // Run inference

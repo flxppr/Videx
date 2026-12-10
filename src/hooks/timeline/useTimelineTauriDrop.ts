@@ -1,28 +1,20 @@
 import { useState, useEffect, useCallback, useRef, RefObject } from "react";
 import { useDragLayer } from "react-dnd";
 import { listen } from "@tauri-apps/api/event";
-import { platform } from "@/core/platform";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
-import { generateId } from "@/lib/utils/id";
 import { createClipFromAsset } from "@/lib/timeline/timelineClip";
 import { autoAdaptSequenceForFirstVisualClip } from "@/lib/timeline/sequenceAutoAspect";
 import { DEFAULT_PLACEMENT_POLICY, resolveClipStartTime, resolvePreferredTrackId, resolveTargetTrackType } from "@/lib/timeline/placementPolicy";
-
-const getMediaType = (path: string): "video" | "audio" | "image" => {
-  const lower = path.toLowerCase();
-  if (/\.(mp4|mov|mkv|webm|flv)$/i.test(lower)) return "video";
-  if (/\.(mp3|wav|aac|flac|m4a)$/i.test(lower)) return "audio";
-  return "image";
-};
+import { importMediaPaths } from "@/hooks/useMediaImport";
 
 export function useTimelineTauriDrop(containerRef: RefObject<HTMLDivElement | null>) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isDraggingMedia, setIsDraggingMedia] = useState(false);
   const isProcessingDropRef = useRef(false);
 
-  const { mediaAssets, addMediaAsset, project, updateProject } = useProjectStore();
-  const { clips, addClip, addTrack } = useTimelineStore();
+  const { project, updateProject } = useProjectStore();
+  const { addClip, addTrack } = useTimelineStore();
 
   // Monitor drag state from MediaTab
   const { isDragging: isMediaDragging } = useDragLayer((monitor) => ({
@@ -35,66 +27,22 @@ export function useTimelineTauriDrop(containerRef: RefObject<HTMLDivElement | nu
 
   const handleTauriFileDrop = useCallback(
     async (paths: string[]) => {
-      const dropTime = resolveClipStartTime({
-        intent: "timeline_end",
-        timelineEndTime: useTimelineStore.getState().getTimelineEndTime(),
-      });
+      // Import once through the same path used by the media library so image
+      // durations, metadata, posters, corrupt-file handling, and offline
+      // validation stay consistent across both drop targets.
+      await importMediaPaths(paths);
 
       for (const filePath of paths) {
         try {
-          // Platform-aware filename extraction
-          const pathParts = filePath.replace(/\\/g, "/").split("/");
-          const filename = pathParts.pop() || "Unknown";
-          const type = getMediaType(filename);
-
-          // Check if asset already exists
-          let asset = useProjectStore.getState().mediaAssets.find((a) => a.path === filePath);
-
-          if (!asset) {
-            // Import new asset
-            if (type === "video" || type === "audio") {
-              const metadata = await platform.getMediaMetadata(filePath);
-
-              asset = {
-                id: generateId("asset"),
-                name: filename,
-                path: filePath,
-                type,
-                duration: metadata.duration,
-                width: metadata.width,
-                height: metadata.height,
-                posterFrame: undefined,
-                size: metadata.size || 0,
-              };
-
-              addMediaAsset(asset);
-
-              if (type === "video") {
-                platform
-                  .extractPosterFrame(filePath, metadata.duration, window.devicePixelRatio || 1.0)
-                  .then((poster) => {
-                    if (poster) {
-                      useProjectStore.getState().updateMediaAsset(asset!.id, { posterFrame: poster });
-                    }
-                  })
-                  .catch(() => {});
-              }
-            } else {
-              asset = {
-                id: generateId("asset"),
-                name: filename,
-                path: filePath,
-                type: "image" as const,
-                duration: 0,
-                size: 0,
-                posterFrame: platform.convertFileSrc(filePath),
-              };
-
-              addMediaAsset(asset);
-            }
-          }
-
+          const asset = useProjectStore
+            .getState()
+            .mediaAssets.find((candidate) => candidate.path === filePath);
           if (!asset) continue;
+
+          const dropTime = resolveClipStartTime({
+            intent: "timeline_end",
+            timelineEndTime: useTimelineStore.getState().getTimelineEndTime(),
+          });
 
           // Add clip to timeline at end
           const targetTrackType = resolveTargetTrackType(asset);
@@ -144,7 +92,7 @@ export function useTimelineTauriDrop(containerRef: RefObject<HTMLDivElement | nu
         }
       }
     },
-    [addMediaAsset, addClip, addTrack, project, updateProject],
+    [addClip, addTrack, project, updateProject],
   );
 
   // Listen for drag events and handle file drops
