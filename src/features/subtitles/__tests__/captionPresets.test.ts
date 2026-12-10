@@ -1,9 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { CAPTION_STYLE_PRESETS, getCaptionPresetById } from "../captionPresets";
-import { getUnifiedCaptionTemplates, textEffectToCaptionTemplate } from "../captionStyles";
+import { BUILTIN_CAPTION_STYLES, getUnifiedCaptionTemplates, textEffectToCaptionTemplate } from "../captionStyles";
 import type { TemplateDefinition } from "@/features/text-templates/types";
 
 describe("Caption Style Presets & Batch Formatting System", () => {
+  it("includes the offline creator caption workflow presets", () => {
+    const names = BUILTIN_CAPTION_STYLES.map((style) => style.name);
+    expect(names).toEqual(expect.arrayContaining([
+      "Clean",
+      "Bold",
+      "Karaoke",
+      "Highlighted word",
+      "Minimal cinematic",
+    ]));
+  });
+
   it("defines 4 built-in caption style presets", () => {
     expect(CAPTION_STYLE_PRESETS).toHaveLength(4);
   });

@@ -8,6 +8,13 @@ export interface CaptionCue {
   startTicks: number; // 1,000,000 ticks/sec (1MHz)
   endTicks: number;
   text: string;
+  /** Word-level timestamps relative to this cue's start, when supplied by Whisper. */
+  words?: Array<{
+    word: string;
+    start: number;
+    end: number;
+    probability?: number;
+  }>;
   speaker?: string; // Reserved for v2 diarization
   styleOverride?: Partial<TemplateTextProperties>;
   styleVersion: number;

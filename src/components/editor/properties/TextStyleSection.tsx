@@ -14,6 +14,8 @@ import {
   Layout,
   AlertTriangle,
   User,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { normalizeFontFamily } from "@/core/evaluation/evaluator";
@@ -38,6 +40,7 @@ import {
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
 
 // Extracted font list for maintainability
 const SYSTEM_FONTS = [
@@ -217,7 +220,7 @@ const TextContentEditor = React.memo<TextContentEditorProps>(
           onChange(nextValue);
         }}
         rows={3}
-        placeholder="CLYPRA"
+        placeholder="VIDEX"
         aria-label={`${mode === "effect" ? "Effect" : "Plain"} text content`}
         className="w-full bg-surface-raised border border-border/60 rounded-lg p-2.5 text-xs text-text-primary outline-none focus:border-accent focus:ring-1 focus:ring-accent/20 resize-none selectable transition-colors"
       />
@@ -243,6 +246,36 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
   const [templateSearchQuery, setTemplateSearchQuery] = React.useState("");
   const [templateCategory, setTemplateCategory] =
     React.useState<string>("lower-third");
+  const [fontPickerOpen, setFontPickerOpen] = React.useState(false);
+  const fontPickerAnchorRef = React.useRef<HTMLButtonElement>(null);
+  const fontPickerPanelRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!fontPickerOpen) return;
+    const handleOutsidePointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        !fontPickerAnchorRef.current?.contains(target) &&
+        !fontPickerPanelRef.current?.contains(target)
+      ) {
+        setFontPickerOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFontPickerOpen(false);
+    };
+    document.addEventListener("pointerdown", handleOutsidePointer);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointer);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [fontPickerOpen]);
+
+  React.useEffect(() => {
+    setFontPickerOpen(false);
+    setApplyToAll(false);
+  }, [textClip.id]);
 
   const { templates } = useTemplateStore();
   const { definitions } = useEffectsStore();
@@ -334,8 +367,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
     ) {
       const { clips } = useTimelineStore.getState();
       const trackCaptions = clips.filter(
-        (c) =>
-          c.trackId === textClip.trackId && (c as any).textRole === "caption",
+        (c) => (c as any).textRole === "caption",
       );
 
       const history = useHistoryStore.getState();
@@ -364,8 +396,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
     if (applyToAll && textClip.textRole === "caption" && hasStyleField) {
       const { clips } = useTimelineStore.getState();
       const trackCaptions = clips.filter(
-        (c) =>
-          c.trackId === textClip.trackId && (c as any).textRole === "caption",
+        (c) => (c as any).textRole === "caption",
       );
 
       const styleFields: Record<string, any> = {};
@@ -816,43 +847,52 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
             <label className="text-[10px] font-medium text-text-muted block mb-1 select-none">
               Font Family
             </label>
-            <select
-              value={selectedFont}
-              onChange={(e) =>
-                handleCustomStyleUpdate("fontFamily", e.target.value)
-              }
-              onFocus={handleFontPickerPrewarm}
-              onPointerEnter={handleFontPickerPrewarm}
-              className="w-full bg-surface-raised border border-border/60 rounded-md px-2.5 py-1.5 text-xs text-text-primary outline-none focus:border-accent focus:ring-1 focus:ring-accent/20 cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23888%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_8px_center] pr-7"
+            <button
+              ref={fontPickerAnchorRef}
+              type="button"
+              onClick={() => {
+                handleFontPickerPrewarm();
+                setFontPickerOpen((open) => !open);
+              }}
+              aria-haspopup="listbox"
+              aria-expanded={fontPickerOpen}
+              className="w-full flex items-center justify-between gap-2 bg-surface-raised border border-border/60 rounded-md px-2.5 py-1.5 text-xs text-text-primary outline-none focus:border-accent focus:ring-1 focus:ring-accent/20 cursor-pointer"
             >
-              {!nativeDesktop && (
-                <optgroup label="System Fonts">
-                  {SYSTEM_FONTS.map((f) => (
-                    <option key={f.value} value={f.value}>
-                      {f.label}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              <optgroup
-                label={nativeDesktop ? "Native Fonts" : "Google Web Fonts"}
+              <span className="truncate" style={{ fontFamily: selectedFont }}>
+                {FONT_PICKER_OPTIONS.find((font) => font.value === selectedFont)?.label ?? selectedFont}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-text-muted transition-transform ${fontPickerOpen ? "rotate-180" : ""}`} />
+            </button>
+            {fontPickerOpen && (
+              <OverlayPopover
+                anchorRef={fontPickerAnchorRef}
+                panelRef={fontPickerPanelRef}
+                placement="bottom-start"
+                role="listbox"
+                className="w-[min(320px,calc(100vw-24px))] max-h-72 overflow-y-auto rounded-lg bg-surface-panel border border-border/70 shadow-2xl p-1.5"
               >
-                {selectedFontIsUnavailableNatively && (
-                  <option value={selectedFont} disabled>
-                    {selectedFont} (not supported by native preview)
-                  </option>
-                )}
-                {GOOGLE_FONTS.filter(
-                  (font) =>
-                    !nativeDesktop ||
-                    nativeFontIds.has(font.value.toLowerCase()),
-                ).map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
+                <div className="px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-text-muted">
+                  {nativeDesktop ? "Native fonts" : "Fonts"}
+                </div>
+                {(nativeDesktop ? GOOGLE_FONTS.filter((font) => nativeFontIds.has(font.value.toLowerCase())) : [...SYSTEM_FONTS, ...GOOGLE_FONTS]).map((font) => (
+                  <button
+                    key={font.value}
+                    type="button"
+                    role="option"
+                    aria-selected={selectedFont === font.value}
+                    onClick={() => {
+                      handleCustomStyleUpdate("fontFamily", font.value);
+                      setFontPickerOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between rounded-md px-2.5 py-2 text-left text-xs transition-colors ${selectedFont === font.value ? "bg-accent/15 text-accent" : "text-text-primary hover:bg-white/[0.06]"}`}
+                    style={{ fontFamily: font.value }}
+                  >
+                    <span>{font.label}</span>
+                    {selectedFont === font.value && <span className="text-[10px]">✓</span>}
+                  </button>
                 ))}
-              </optgroup>
-            </select>
+              </OverlayPopover>
+            )}
             {nativeDesktop && (
               <p className="mt-1 text-[10px] text-text-muted">
                 Desktop preview supports the bundled native fonts shown here.
@@ -1398,21 +1438,33 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
 
       {/* Section F: Batch Styling (for captions) */}
       {textClip.textRole === "caption" && (
-        <div className="flex items-center justify-between p-2.5 bg-surface-raised/35 border border-border/30 rounded-lg select-none">
-          <div className="flex flex-col">
-            <span className="text-xs font-semibold text-text-primary">
-              Apply to all captions
+        <div className="space-y-2 p-2.5 bg-surface-raised/35 border border-border/30 rounded-lg select-none">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <span className="flex flex-col">
+              <span className="text-xs font-semibold text-text-primary">
+                Apply style to all captions
+              </span>
+              <span className="text-[9px] text-text-muted">
+                When on, typography, color, border, shadow, and background edits
+                affect every caption. Caption text stays clip-local.
+              </span>
             </span>
-            <span className="text-[9px] text-text-muted">
-              Broadcast styles to all clips on this track
+            <span
+              className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition-colors ${applyToAll ? "bg-accent border-accent text-accent-foreground" : "bg-surface-raised border-border/60 text-transparent"}`}
+            >
+              {applyToAll && <Check className="w-3.5 h-3.5" />}
             </span>
+            <input
+              type="checkbox"
+              checked={applyToAll}
+              onChange={(event) => setApplyToAll(event.target.checked)}
+              className="sr-only"
+              aria-label="Apply style to all captions"
+            />
+          </label>
+          <div className={`text-[9px] font-medium ${applyToAll ? "text-accent" : "text-text-muted"}`}>
+            {applyToAll ? "Broadcast mode on" : "Only this caption changes"}
           </div>
-          <button
-            onClick={() => setApplyToAll(!applyToAll)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${applyToAll ? "bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25" : "bg-surface-raised border border-border/60 text-text-muted hover:text-text-primary hover:bg-white/[0.04]"}`}
-          >
-            {applyToAll ? "Active" : "Inactive"}
-          </button>
         </div>
       )}
     </div>

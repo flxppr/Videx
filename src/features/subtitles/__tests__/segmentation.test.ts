@@ -8,7 +8,7 @@ describe("Smart NLE Caption Segmentation Engine", () => {
   const sampleWords: InputWordTimestamp[] = [
     { word: "Welcome", startMs: 0, endMs: 400 },
     { word: "to", startMs: 410, endMs: 550 },
-    { word: "Clypra", startMs: 560, endMs: 900 },
+    { word: "Videx", startMs: 560, endMs: 900 },
     { word: "video", startMs: 910, endMs: 1200 },
     { word: "editor.", startMs: 1210, endMs: 1600 },
     { word: "Today", startMs: 2200, endMs: 2500 }, // gap > 350ms
@@ -22,7 +22,7 @@ describe("Smart NLE Caption Segmentation Engine", () => {
   it("splits at sentence-ending punctuation", () => {
     const cues = segmentWordTimestamps(sampleWords, { preset: "standard" });
     expect(cues.length).toBeGreaterThanOrEqual(2);
-    expect(cues[0].text).toBe("Welcome to Clypra video editor.");
+    expect(cues[0].text).toBe("Welcome to Videx video editor.");
     expect(cues[1].text).toContain("Today we are building the future.");
   });
 
@@ -55,7 +55,7 @@ describe("Smart NLE Caption Segmentation Engine", () => {
     expect(firstCue.words[0].start).toBe(0);
     expect(firstCue.words[0].end).toBeCloseTo(0.4, 2);
 
-    expect(firstCue.words[2].word).toBe("Clypra");
+    expect(firstCue.words[2].word).toBe("Videx");
     expect(firstCue.words[2].start).toBeCloseTo(0.56, 2);
   });
 

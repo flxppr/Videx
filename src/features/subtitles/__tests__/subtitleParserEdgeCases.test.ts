@@ -67,14 +67,14 @@ Second line of captions`;
       const vtt = `WEBVTT
 
 00:00:01.000 --> 00:00:04.000
-Welcome to Clypra
+Welcome to Videx
 
 00:00:05.000 --> 00:00:07.500
 Enjoy your editing session`;
 
       const result = parseSubtitles(vtt);
       expect(result.length).toBe(2);
-      expect(result[0].text).toBe('Welcome to Clypra');
+      expect(result[0].text).toBe('Welcome to Videx');
       expect(result[0].startTime).toBe(1);
       expect(result[0].endTime).toBe(4);
     });

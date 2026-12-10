@@ -9,10 +9,13 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { CaptionTrack, CaptionCue } from "@/types/captions";
+import type { Clip } from "@/types";
 
 interface TimelineStateWithCaptions {
   captionTracks: CaptionTrack[];
   activeCaptionTrackId: string | null;
+  clips?: Clip[];
+  tracks?: any[];
   epoch: number;
   [key: string]: any;
 }
@@ -29,6 +32,80 @@ export function cloneCaptionTrack(track: CaptionTrack): CaptionTrack {
  */
 export function cloneCaptionTracks(tracks: CaptionTrack[]): CaptionTrack[] {
   return tracks.map(cloneCaptionTrack);
+}
+
+function cloneClips(clips: Clip[]): Clip[] {
+  return JSON.parse(JSON.stringify(clips)) as Clip[];
+}
+
+/**
+ * Atomically replace caption cues and their timeline text clips.
+ *
+ * Caption generation, regeneration, and cue edits affect two persisted
+ * representations: the cue-array model and native timeline clips. Keeping
+ * them in one command makes undo/redo deterministic and prevents a caption
+ * track from being restored without its preview clips (or vice versa).
+ */
+export class CaptionTimelineSnapshotCommand implements Command {
+  readonly id: string;
+  readonly timestamp: number;
+  readonly undoable = true;
+  readonly label: string;
+  private readonly beforeTracks: CaptionTrack[];
+  private readonly afterTracks: CaptionTrack[];
+  private readonly beforeClips: Clip[];
+  private readonly afterClips: Clip[];
+  private readonly beforeTimelineTracks?: any[];
+  private readonly afterTimelineTracks?: any[];
+  private readonly beforeActiveCaptionTrackId: string | null;
+  private readonly afterActiveCaptionTrackId: string | null;
+
+  constructor(
+    before: Pick<TimelineStateWithCaptions, "captionTracks" | "clips" | "activeCaptionTrackId" | "tracks">,
+    after: Pick<TimelineStateWithCaptions, "captionTracks" | "clips" | "activeCaptionTrackId" | "tracks">,
+    label = "Update Captions",
+  ) {
+    this.id = generateCommandId();
+    this.timestamp = Date.now();
+    this.label = label;
+    this.beforeTracks = cloneCaptionTracks(before.captionTracks || []);
+    this.afterTracks = cloneCaptionTracks(after.captionTracks || []);
+    this.beforeClips = cloneClips(before.clips || []);
+    this.afterClips = cloneClips(after.clips || []);
+    this.beforeTimelineTracks = before.tracks ? cloneClips(before.tracks as Clip[]) : undefined;
+    this.afterTimelineTracks = after.tracks ? cloneClips(after.tracks as Clip[]) : undefined;
+    this.beforeActiveCaptionTrackId = before.activeCaptionTrackId ?? null;
+    this.afterActiveCaptionTrackId = after.activeCaptionTrackId ?? null;
+  }
+
+  apply(state: TimelineStateWithCaptions): TimelineStateWithCaptions {
+    return {
+      ...state,
+      captionTracks: cloneCaptionTracks(this.afterTracks),
+      clips: cloneClips(this.afterClips),
+      activeCaptionTrackId: this.afterActiveCaptionTrackId,
+      ...(this.afterTimelineTracks ? { tracks: cloneClips(this.afterTimelineTracks as Clip[]) } : {}),
+      epoch: state.epoch + 1,
+    };
+  }
+
+  invert(): Command {
+    return new CaptionTimelineSnapshotCommand(
+      {
+        captionTracks: this.afterTracks,
+        clips: this.afterClips,
+        activeCaptionTrackId: this.afterActiveCaptionTrackId,
+        tracks: this.afterTimelineTracks,
+      },
+      {
+        captionTracks: this.beforeTracks,
+        clips: this.beforeClips,
+        activeCaptionTrackId: this.beforeActiveCaptionTrackId,
+        tracks: this.beforeTimelineTracks,
+      },
+      `Undo ${this.label}`,
+    );
+  }
 }
 
 /**

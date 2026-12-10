@@ -76,6 +76,15 @@ export interface CreateTextClipOptions {
     probability?: number;
   }>;
 
+  /** Stable link to the canonical CaptionCue model. */
+  captionCueId?: string;
+  /** Colors for the existing native karaoke run evaluator. */
+  captionKaraokeStyle?: {
+    activeColor: string;
+    spokenColor: string;
+    upcomingColor: string;
+  };
+
   // Additional style parameters for custom presets/effects/templates
   styleId?: string;
   templateId?: string;
@@ -919,6 +928,8 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     position = "center",
     textRole,
     words,
+    captionCueId,
+    captionKaraokeStyle,
     styleId,
     styleVersion,
     styleRevisionId,
@@ -1112,6 +1123,8 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     paddingY: 16,
     textRole,
     words, // Include word-level timestamps for karaoke-style highlighting
+    captionCueId,
+    captionKaraokeStyle,
     styleId,
     styleVersion: resolvedStyleVersion,
     styleRevisionId: resolvedStyleRevisionId,

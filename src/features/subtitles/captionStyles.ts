@@ -300,6 +300,43 @@ export const BUILTIN_CAPTION_STYLES: CaptionStyleDefinition[] = [
       templateId: undefined,
     },
   },
+
+  // ── Offline creator workflow presets ─────────────────────────────────────
+  {
+    id: "workflow-clean",
+    name: "Clean",
+    description: "Balanced white captions with a quiet shadow for everyday edits.",
+    preview: { textColor: "#FFFFFF", strokeColor: "rgba(0,0,0,0.45)", strokeWidth: 1, fontWeight: 500, fontFamily: "Inter Variable" },
+    patch: { fontFamily: "Inter Variable", fontSize: 34, fontWeight: 500, color: "#FFFFFF", textTransform: "none", align: "center", valign: "bottom", stroke: { color: "rgba(0,0,0,0.45)", width: 1 }, shadow: { color: "rgba(0,0,0,0.65)", blur: 6, offsetX: 0, offsetY: 2 }, background: undefined, styleId: undefined, templateId: undefined },
+  },
+  {
+    id: "workflow-bold",
+    name: "Bold",
+    description: "Heavy high-contrast captions tuned for short-form video.",
+    preview: { textColor: "#FFFFFF", strokeColor: "#000000", strokeWidth: 4, fontWeight: 900, fontFamily: "Outfit Variable" },
+    patch: { fontFamily: "Outfit Variable", fontSize: 40, fontWeight: 900, color: "#FFFFFF", textTransform: "uppercase", align: "center", valign: "bottom", stroke: { color: "#000000", width: 4 }, shadow: { color: "rgba(0,0,0,0.7)", blur: 5, offsetX: 0, offsetY: 2 }, background: undefined, styleId: undefined, templateId: undefined },
+  },
+  {
+    id: "workflow-karaoke",
+    name: "Karaoke",
+    description: "Bright, bold captions with the existing word-timestamp highlight renderer.",
+    preview: { textColor: "#FACC15", strokeColor: "#111111", strokeWidth: 3, fontWeight: 800, fontFamily: "Outfit Variable" },
+    patch: { fontFamily: "Outfit Variable", fontSize: 38, fontWeight: 800, color: "#FACC15", textTransform: "uppercase", align: "center", valign: "bottom", stroke: { color: "#111111", width: 3 }, shadow: { color: "rgba(250,204,21,0.45)", blur: 8, offsetX: 0, offsetY: 0 }, background: undefined, styleId: undefined, templateId: undefined },
+  },
+  {
+    id: "workflow-highlighted-word",
+    name: "Highlighted word",
+    description: "White captions with a gold current-word treatment driven by Whisper timing.",
+    preview: { textColor: "#FACC15", strokeColor: "#000000", strokeWidth: 2, fontWeight: 700, fontFamily: "Inter Variable" },
+    patch: { fontFamily: "Inter Variable", fontSize: 36, fontWeight: 700, color: "#FFFFFF", textTransform: "none", align: "center", valign: "bottom", stroke: { color: "#000000", width: 2 }, shadow: { color: "rgba(0,0,0,0.75)", blur: 6, offsetX: 0, offsetY: 2 }, background: undefined, styleId: undefined, templateId: undefined },
+  },
+  {
+    id: "workflow-minimal-cinematic",
+    name: "Minimal cinematic",
+    description: "Refined lower-third typography with restrained weight and spacing.",
+    preview: { textColor: "#F4F1EA", strokeColor: "rgba(0,0,0,0.25)", strokeWidth: 1, fontWeight: 400, fontFamily: "Inter Variable" },
+    patch: { fontFamily: "Inter Variable", fontSize: 30, fontWeight: 400, color: "#F4F1EA", textTransform: "none", align: "center", valign: "bottom", stroke: { color: "rgba(0,0,0,0.25)", width: 1 }, shadow: { color: "rgba(0,0,0,0.8)", blur: 10, offsetX: 0, offsetY: 4 }, background: undefined, styleId: undefined, templateId: undefined },
+  },
 ];
 
 // ──────────────────────────────────────────────────────────────────────────────

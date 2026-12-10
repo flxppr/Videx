@@ -137,6 +137,7 @@ pub async fn generate_auto_captions(
     video_path: String,
     model_size: Option<String>,
     language: Option<String>,
+    initial_prompt: Option<String>,
 ) -> Result<Vec<SubtitleSegment>, String> {
     log::debug!(
         "🦀 [generate_auto_captions] Starting captioning for: {} model: {:?} language: {:?}",
@@ -209,6 +210,11 @@ pub async fn generate_auto_captions(
     // (whisper inference is CPU-bound, move off the async runtime)
     let audio_vec = audio_data.to_vec(); // move ownership into spawn_blocking
     let lang_clone = language.clone();
+    // Optional decoder prompt (e.g. known song lyrics). whisper-rs panics on
+    // interior NUL bytes, so strip them before handing the text over.
+    let prompt_clone = initial_prompt
+        .map(|p| p.replace('\0', " ").trim().to_string())
+        .filter(|p| !p.is_empty());
 
     let segments = tokio::task::spawn_blocking(move || -> Result<Vec<SubtitleSegment>, String> {
         let ctx =
@@ -225,6 +231,9 @@ pub async fn generate_auto_captions(
         params.set_print_progress(false);
         params.set_print_realtime(false);
         params.set_print_timestamps(false);
+        if let Some(ref prompt) = prompt_clone {
+            params.set_initial_prompt(prompt.as_str());
+        }
 
         if let Some(ref lang) = lang_clone {
             if lang != "auto" && !lang.is_empty() {

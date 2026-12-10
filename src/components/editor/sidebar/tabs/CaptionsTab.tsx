@@ -17,26 +17,33 @@ import {
   ChevronRight,
   LayoutTemplate,
   RefreshCw,
+  Scissors,
+  GitMerge,
+  Eye,
+  EyeOff,
+  Lock,
+  Unlock,
 } from "lucide-react";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useHistoryStore } from "@/store/historyStore";
-import { useTransportControls } from "@/hooks/usePlaybackClock";
+import { usePlaybackClock, useTransportControls } from "@/hooks/usePlaybackClock";
 import { useCaptionStore } from "@/store/captionStore";
 import { useUIStore } from "@/store/uiStore";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import { ClypraColorPicker } from "@clypra/ui-color-picker";
-import { ClypraSlider, ClypraProgressBar } from "@/components/ui/primitives";
+import { VidexSlider, VidexProgressBar } from "@/components/ui/primitives";
 import { parseSubtitlesAsync } from "@/features/subtitles/parser";
 import {
   getUnifiedCaptionTemplates,
   resolveCaptionPreview,
+  BUILTIN_CAPTION_TEMPLATES,
 } from "@/features/subtitles/captionStyles";
 import {
-  segmentWordTimestamps,
   type CaptionPacingPreset,
-  type InputWordTimestamp,
 } from "@/features/subtitles/segmentation";
+import { captionArtifactsForMediaClips, type CaptionArtifact } from "@/features/subtitles/captionWorkflow";
+import { LyricsSyncPanel } from "./LyricsSyncPanel";
 import {
   type CaptionTrack,
   type CaptionCue,
@@ -47,11 +54,8 @@ import {
 } from "@/types/captions";
 import {
   AddCaptionTrackCommand,
-  AddCaptionCueCommand,
-  RemoveCaptionCueCommand,
-  UpdateCaptionCueCommand,
-  BatchUpdateCaptionCuesCommand,
   UpdateCaptionTrackCommand,
+  CaptionTimelineSnapshotCommand,
 } from "@/core/history/commands/CaptionCommands";
 import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
@@ -66,10 +70,12 @@ import {
   formatSrtTimestamp,
 } from "@/lib/captions/exportSidecar";
 import { checkSafeZoneCompliance } from "@/lib/captions/safeZone";
+import { countCaptionWordOccurrences, replaceCaptionWord } from "@/lib/captions/captionCorrections";
 import { createTextClip } from "@/lib/text/textClip";
 import type { TextClip, Clip } from "@/types";
 import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@/core/platform";
+import { generateId } from "@/lib/utils/id";
 import type { TabProps } from "../types";
 
 
@@ -97,7 +103,8 @@ export const CaptionsTab: React.FC<TabProps> = () => {
   const { project } = useProjectStore();
   const { execute } = useHistoryStore();
   const { seek } = useTransportControls();
-  const { captionSettings, karaokeOverlayEnabled, setKaraokeOverlayEnabled } = useCaptionStore();
+  const { time: playheadTime } = usePlaybackClock();
+  const { captionSettings, karaokeOverlayEnabled, karaokeStyle, setKaraokeOverlayEnabled } = useCaptionStore();
   const { toggleSettingsModal } = useUIStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -110,6 +117,8 @@ export const CaptionsTab: React.FC<TabProps> = () => {
   const [applyToAll, setApplyToAll] = useState(true);
   const [pacingPreset, setPacingPreset] = useState<CaptionPacingPreset>("standard");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [correctionFrom, setCorrectionFrom] = useState("");
+  const [correctionTo, setCorrectionTo] = useState("");
 
   // Cloud Caption Templates state
   const [captionTemplates, setCaptionTemplates] = useState<TemplateDefinition[]>([]);
@@ -117,7 +126,14 @@ export const CaptionsTab: React.FC<TabProps> = () => {
   const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
 
   // Caption templates strictly from cloud API (empty if none published)
-  const unifiedTemplates = getUnifiedCaptionTemplates(captionTemplates);
+  // Built-ins keep the workflow useful offline. Cloud templates are optional
+  // additions and never replace the local caption editor foundation.
+  const unifiedTemplates = [
+    ...BUILTIN_CAPTION_TEMPLATES,
+    ...getUnifiedCaptionTemplates(captionTemplates).filter(
+      (template) => !BUILTIN_CAPTION_TEMPLATES.some((builtin) => builtin.id === template.id),
+    ),
+  ];
 
   // Plain Text custom properties state
   const [fontFamily, setFontFamily] = useState("Outfit Variable");
@@ -170,7 +186,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
     if (activeTrack) return activeTrack;
 
     const newTrack: CaptionTrack = {
-      id: `caption-track-${Date.now()}`,
+      id: generateId("caption-track"),
       captionModelVersion: CAPTION_MODEL_VERSION,
       name: "Captions",
       visible: true,
@@ -245,7 +261,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
     broadcastStyleUpdate(patch, "Customize Caption Typography");
   };
 
-  // Fetch cloud caption templates from Clypra API
+  // Fetch cloud caption templates from Videx API
   const loadCaptionTemplates = useCallback(async (forceRefresh = false) => {
     setIsLoadingTemplates(true);
     try {
@@ -266,14 +282,10 @@ export const CaptionsTab: React.FC<TabProps> = () => {
 
   // Synchronize selected template ID with loaded cloud templates
   useEffect(() => {
-    if (captionTemplates.length > 0) {
-      if (!selectedTemplateId || !captionTemplates.some((t) => t.id === selectedTemplateId)) {
-        setSelectedTemplateId(captionTemplates[0].id);
-      }
-    } else {
-      setSelectedTemplateId(null);
+    if (!selectedTemplateId || !unifiedTemplates.some((t) => t.id === selectedTemplateId)) {
+      setSelectedTemplateId(unifiedTemplates[0]?.id ?? null);
     }
-  }, [captionTemplates]);
+  }, [captionTemplates, selectedTemplateId, unifiedTemplates]);
 
   // Apply a Caption Template (preset or cloud-published) to all captions on the timeline
   const handleApplyCaptionTemplate = async (template: TemplateDefinition) => {
@@ -446,7 +458,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
       const timelineTrackId = getOrCreateTimelineCaptionTrackId();
 
       const newCues: CaptionCue[] = blocks.map((block, idx) => ({
-        id: `cue-${Date.now()}-${idx}`,
+        id: generateId(`cue-import-${idx}`),
         startTicks: secondsToTicks(block.startTime),
         endTicks: secondsToTicks(block.endTime),
         text: block.text,
@@ -457,6 +469,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
         unifiedTemplates.find((t) => t.id === selectedTemplateId) ||
         unifiedTemplates[0];
       const isEffect = !!(activeTemplate as any)?.isTextEffect;
+      const templatePatch = (activeTemplate?.patch || {}) as Partial<TextClip>;
 
       // Create native timeline TextClips
       const newClips: TextClip[] = blocks.map((block, idx) =>
@@ -467,12 +480,14 @@ export const CaptionsTab: React.FC<TabProps> = () => {
           text: block.text,
           canvasWidth,
           canvasHeight,
-          fontFamily,
-          fontSize,
-          fontWeight,
-          color: fillColor,
-          position: verticalPosition,
+          fontFamily: templatePatch.fontFamily ?? fontFamily,
+          fontSize: templatePatch.fontSize ?? fontSize,
+          fontWeight: templatePatch.fontWeight ?? fontWeight,
+          color: templatePatch.color ?? fillColor,
+          position: (templatePatch.valign === "middle" ? "center" : templatePatch.valign ?? verticalPosition) as any,
           textRole: "caption",
+          captionCueId: newCues[idx].id,
+          captionKaraokeStyle: karaokeStyle,
           templateId: isEffect ? undefined : activeTemplate?.id,
           templateDefinition: isEffect ? undefined : (activeTemplate as any),
           styleId: isEffect ? activeTemplate?.id : undefined,
@@ -484,19 +499,31 @@ export const CaptionsTab: React.FC<TabProps> = () => {
           styleDefinition: isEffect
             ? (activeTemplate as any)?.styleDefinition || (activeTemplate as any)?.templateData
             : undefined,
-          stroke: hasStroke ? { color: strokeColor, width: strokeWidth } : undefined,
-          background: hasBackground
+          stroke: templatePatch.stroke ?? (hasStroke ? { color: strokeColor, width: strokeWidth } : undefined),
+          shadow: templatePatch.shadow ?? (hasShadow ? { color: shadowColor, blur: shadowBlur, offsetX: 0, offsetY: shadowOffsetY } : undefined),
+          background: templatePatch.background ?? (hasBackground
             ? { color: backgroundColor, padding: backgroundPadding, borderRadius: backgroundRadius }
-            : undefined,
+            : undefined),
         }),
       );
 
-      execute(new BatchUpdateCaptionCuesCommand(captionTrack, newCues, "Import Subtitles"));
-
-      // Add to timeline clips
-      useTimelineStore.getState().withBatch(() => {
-        newClips.forEach((clip) => useTimelineStore.getState().addClip(clip));
-      });
+      const currentTimeline = useTimelineStore.getState();
+      const nextTracks = currentTimeline.captionTracks.map((track) =>
+        track.id === captionTrack.id
+          ? { ...track, cues: [...track.cues, ...newCues] }
+          : track,
+      );
+      execute(
+        new CaptionTimelineSnapshotCommand(
+          currentTimeline,
+          {
+            ...currentTimeline,
+            captionTracks: nextTracks,
+            clips: [...currentTimeline.clips, ...newClips],
+          },
+          "Import Subtitles",
+        ),
+      );
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to parse subtitle file.");
     } finally {
@@ -530,13 +557,12 @@ export const CaptionsTab: React.FC<TabProps> = () => {
 
   // Add a manual caption cue at the current playhead
   const handleAddManualCaption = () => {
-    const playheadTime = (window as any)._lastPlayheadTime || 0;
     const duration = 2.0;
     const track = getOrCreateActiveTrack();
     const timelineTrackId = getOrCreateTimelineCaptionTrackId();
 
     const newCue: CaptionCue = {
-      id: `cue-${Date.now()}`,
+      id: generateId("cue-manual"),
       startTicks: secondsToTicks(playheadTime),
       endTicks: secondsToTicks(playheadTime + duration),
       text: "New Caption Text",
@@ -547,6 +573,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
       unifiedTemplates.find((t) => t.id === selectedTemplateId) ||
       unifiedTemplates[0];
     const isEffect = !!(activeTemplate as any)?.isTextEffect;
+    const templatePatch = (activeTemplate?.patch || {}) as Partial<TextClip>;
 
     const textClip = createTextClip({
       trackId: timelineTrackId,
@@ -555,12 +582,14 @@ export const CaptionsTab: React.FC<TabProps> = () => {
       text: "New Caption Text",
       canvasWidth,
       canvasHeight,
-      fontFamily,
-      fontSize,
-      fontWeight,
-      color: fillColor,
-      position: verticalPosition,
+      fontFamily: templatePatch.fontFamily ?? fontFamily,
+      fontSize: templatePatch.fontSize ?? fontSize,
+      fontWeight: templatePatch.fontWeight ?? fontWeight,
+      color: templatePatch.color ?? fillColor,
+      position: (templatePatch.valign === "middle" ? "center" : templatePatch.valign ?? verticalPosition) as any,
       textRole: "caption",
+      captionCueId: newCue.id,
+      captionKaraokeStyle: karaokeStyle,
       templateId: isEffect ? undefined : activeTemplate?.id,
       templateDefinition: isEffect ? undefined : (activeTemplate as any),
       styleId: isEffect ? activeTemplate?.id : undefined,
@@ -572,17 +601,113 @@ export const CaptionsTab: React.FC<TabProps> = () => {
       styleDefinition: isEffect
         ? (activeTemplate as any)?.styleDefinition || (activeTemplate as any)?.templateData
         : undefined,
-      stroke: hasStroke ? { color: strokeColor, width: strokeWidth } : undefined,
-      shadow: hasShadow
+      stroke: templatePatch.stroke ?? (hasStroke ? { color: strokeColor, width: strokeWidth } : undefined),
+      shadow: templatePatch.shadow ?? (hasShadow
         ? { color: shadowColor, blur: shadowBlur, offsetX: 0, offsetY: shadowOffsetY }
-        : undefined,
-      background: hasBackground
+        : undefined),
+      background: templatePatch.background ?? (hasBackground
         ? { color: backgroundColor, padding: backgroundPadding, borderRadius: backgroundRadius }
-        : undefined,
+        : undefined),
     });
 
-    execute(new AddCaptionCueCommand(track, newCue));
-    useTimelineStore.getState().addClip(textClip);
+    const currentTimeline = useTimelineStore.getState();
+    execute(
+      new CaptionTimelineSnapshotCommand(
+        currentTimeline,
+        {
+          ...currentTimeline,
+          captionTracks: currentTimeline.captionTracks.map((item) =>
+            item.id === track.id ? { ...item, cues: [...item.cues, newCue] } : item,
+          ),
+          clips: [...currentTimeline.clips, textClip],
+        },
+        "Add Caption Cue",
+      ),
+    );
+  };
+
+  /**
+   * Replace the active caption track's cues and timeline caption clips with
+   * generated artifacts (auto-captions or synced lyrics), styled with the
+   * selected default template, as one undoable step.
+   */
+  const commitCaptionArtifacts = (generatedArtifacts: CaptionArtifact[], label: string) => {
+    const captionTrack = getOrCreateActiveTrack();
+    const timelineTrackId = getOrCreateTimelineCaptionTrackId();
+    const activeTemplate =
+      unifiedTemplates.find((t) => t.id === selectedTemplateId) ||
+      unifiedTemplates[0];
+    const isEffect = !!(activeTemplate as any)?.isTextEffect;
+    const templatePatch = (activeTemplate?.patch || {}) as Partial<TextClip>;
+    const currentTimeline = useTimelineStore.getState();
+    const generatedCues = generatedArtifacts.map(({ cue }) => cue);
+    const existingByCueId = new Map(
+      timelineCaptionClips
+        .filter((clip) => clip.captionCueId)
+        .map((clip) => [clip.captionCueId!, clip]),
+    );
+    const generatedTimelineClips: TextClip[] = generatedArtifacts.map((artifact) => {
+      const existing = existingByCueId.get(artifact.cue.id);
+      const fresh = createTextClip({
+        trackId: timelineTrackId,
+        startTime: artifact.startTime,
+        duration: artifact.duration,
+        text: artifact.cue.text,
+        canvasWidth,
+        canvasHeight,
+        fontFamily: templatePatch.fontFamily ?? fontFamily,
+        fontSize: templatePatch.fontSize ?? fontSize,
+        fontWeight: templatePatch.fontWeight ?? fontWeight,
+        textTransform: templatePatch.textTransform ?? (uppercase ? "uppercase" : "none"),
+        color: templatePatch.color ?? fillColor,
+        position: (templatePatch.valign === "middle" ? "center" : templatePatch.valign ?? verticalPosition) as any,
+        textRole: "caption",
+        captionCueId: artifact.cue.id,
+        captionKaraokeStyle: karaokeStyle,
+        templateId: isEffect ? undefined : activeTemplate?.id,
+        templateDefinition: isEffect ? undefined : (activeTemplate as any),
+        styleId: isEffect ? activeTemplate?.id : undefined,
+        styleRevisionId: isEffect ? (activeTemplate as any)?.revisionId : undefined,
+        styleContentHash: isEffect ? (activeTemplate as any)?.contentHash : undefined,
+        styleSnapshot: isEffect
+          ? (activeTemplate as any)?.styleSnapshot || (activeTemplate as any)?.templateData?.scene
+          : undefined,
+        styleDefinition: isEffect
+          ? (activeTemplate as any)?.styleDefinition || (activeTemplate as any)?.templateData
+          : undefined,
+        words: artifact.words,
+        stroke: templatePatch.stroke ?? (hasStroke ? { color: strokeColor, width: strokeWidth } : undefined),
+        shadow: templatePatch.shadow ?? (hasShadow
+          ? { color: shadowColor, blur: shadowBlur, offsetX: 0, offsetY: shadowOffsetY }
+          : undefined),
+        background: templatePatch.background ?? (hasBackground
+          ? { color: backgroundColor, padding: backgroundPadding, borderRadius: backgroundRadius }
+          : undefined),
+      });
+      return existing?.visualKeyframes
+        ? { ...fresh, visualKeyframes: existing.visualKeyframes }
+        : fresh;
+    });
+
+    const nextTracks = currentTimeline.captionTracks.map((track) =>
+      track.id === captionTrack.id ? { ...track, cues: generatedCues } : track,
+    );
+    const nextClips = [
+      ...currentTimeline.clips.filter((clip) => clip.trackId !== timelineTrackId || (clip as any).textRole !== "caption"),
+      ...generatedTimelineClips,
+    ];
+
+    execute(
+      new CaptionTimelineSnapshotCommand(
+        currentTimeline,
+        {
+          ...currentTimeline,
+          captionTracks: nextTracks,
+          clips: nextClips,
+        },
+        label,
+      ),
+    );
   };
 
   // Auto-generate captions using local Whisper model + Smart NLE Segmentation
@@ -598,7 +723,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
     }
 
     if (platform.isCapacitor()) {
-      setErrorMsg("Local auto-captions are only supported on Clypra Desktop.");
+      setErrorMsg("Local auto-captions are only supported on Videx Desktop.");
       return;
     }
 
@@ -616,14 +741,11 @@ export const CaptionsTab: React.FC<TabProps> = () => {
     setGenerationProgress("Extracting timeline audio & running Whisper…");
 
     try {
-      const captionTrack = getOrCreateActiveTrack();
-      const timelineTrackId = getOrCreateTimelineCaptionTrackId();
-      const activeTemplate =
-        unifiedTemplates.find((t) => t.id === selectedTemplateId) ||
-        unifiedTemplates[0];
-      const isEffect = !!(activeTemplate as any)?.isTextEffect;
-      const generatedCues: CaptionCue[] = [];
-      const generatedTimelineClips: TextClip[] = [];
+      const generatedArtifacts: ReturnType<typeof captionArtifactsForMediaClips> = [];
+      const transcribedClips: Array<{
+        clip: { id: string; startTime: number; duration: number; trimIn: number };
+        segments: any[];
+      }> = [];
 
       for (const mediaClip of mediaClips) {
         const asset = mediaAssets.find((a) => a.id === (mediaClip as any).mediaId);
@@ -645,113 +767,27 @@ export const CaptionsTab: React.FC<TabProps> = () => {
 
           if (!rawSegments || rawSegments.length === 0) continue;
 
-          // Flatten token-level word timestamps
-          const allWords: InputWordTimestamp[] = [];
-          rawSegments.forEach((seg) => {
-            if (seg.words && seg.words.length > 0) {
-              seg.words.forEach((w: any) => {
-                allWords.push({
-                  word: w.word,
-                  startMs: w.startMs ?? w.start_ms ?? 0,
-                  endMs: w.endMs ?? w.end_ms ?? 0,
-                  probability: w.probability,
-                });
-              });
-            } else {
-              allWords.push({
-                word: seg.text,
-                startMs: seg.startMs ?? seg.start_ms ?? 0,
-                endMs: seg.endMs ?? seg.end_ms ?? 0,
-              });
-            }
-          });
-
-          // Run Smart NLE Segmentation with selected pacing preset
-          setGenerationProgress("Applying smart subtitle segmentation…");
-          const segmentedCues = segmentWordTimestamps(allWords, { preset: pacingPreset });
-
-          const clipStartSec = mediaClip.startTime;
-          const clipTrimInSec = (mediaClip as any).trimIn || 0;
-          const clipDurationSec = mediaClip.duration;
-
-          segmentedCues.forEach((sc, idx) => {
-            const cueStartSec = sc.startMs / 1000;
-            const cueEndSec = sc.endMs / 1000;
-            const relativeStartSec = cueStartSec - clipTrimInSec;
-
-            if (relativeStartSec >= 0 && relativeStartSec < clipDurationSec) {
-              const finalStartSec = clipStartSec + relativeStartSec;
-              const finalDurationSec = Math.min(cueEndSec - cueStartSec, clipDurationSec - relativeStartSec);
-              const finalEndSec = finalStartSec + finalDurationSec;
-
-              const cueId = `caption-${Date.now()}-${mediaClip.id}-${idx}`;
-
-              generatedCues.push({
-                id: cueId,
-                startTicks: secondsToTicks(finalStartSec),
-                endTicks: secondsToTicks(finalEndSec),
-                text: sc.text,
-                styleVersion: 1,
-              });
-
-              // Create native TextClip with word timestamps
-              const textClip = createTextClip({
-                trackId: timelineTrackId,
-                startTime: finalStartSec,
-                duration: finalDurationSec,
-                text: sc.text,
-                canvasWidth,
-                canvasHeight,
-                fontFamily,
-                fontSize,
-                fontWeight,
-                textTransform: uppercase ? "uppercase" : "none",
-                color: fillColor,
-                position: verticalPosition,
-                textRole: "caption",
-                templateId: isEffect ? undefined : activeTemplate?.id,
-                templateDefinition: isEffect ? undefined : (activeTemplate as any),
-                styleId: isEffect ? activeTemplate?.id : undefined,
-                styleRevisionId: isEffect ? (activeTemplate as any)?.revisionId : undefined,
-                styleContentHash: isEffect ? (activeTemplate as any)?.contentHash : undefined,
-                styleSnapshot: isEffect
-                  ? (activeTemplate as any)?.styleSnapshot || (activeTemplate as any)?.templateData?.scene
-                  : undefined,
-                styleDefinition: isEffect
-                  ? (activeTemplate as any)?.styleDefinition || (activeTemplate as any)?.templateData
-                  : undefined,
-                words: sc.words.map((w) => ({
-                  word: w.word,
-                  start: w.start,
-                  end: w.end,
-                  probability: w.probability,
-                })),
-                stroke: hasStroke ? { color: strokeColor, width: strokeWidth } : undefined,
-                shadow: hasShadow
-                  ? { color: shadowColor, blur: shadowBlur, offsetX: 0, offsetY: shadowOffsetY }
-                  : undefined,
-                background: hasBackground
-                  ? { color: backgroundColor, padding: backgroundPadding, borderRadius: backgroundRadius }
-                  : undefined,
-              });
-
-              generatedTimelineClips.push(textClip);
-            }
+          transcribedClips.push({
+            clip: {
+              id: mediaClip.id,
+              startTime: mediaClip.startTime,
+              duration: mediaClip.duration,
+              trimIn: (mediaClip as any).trimIn || 0,
+            },
+            segments: rawSegments,
           });
         } catch (clipErr: any) {
           console.error(`[CaptionsTab] Transcription error for clip ${mediaClip.id}:`, clipErr);
         }
       }
 
-      if (generatedCues.length > 0) {
-        execute(new BatchUpdateCaptionCuesCommand(captionTrack, generatedCues, "Auto-Generate Captions"));
+      setGenerationProgress("Applying captions to the timeline…");
+      generatedArtifacts.push(
+        ...captionArtifactsForMediaClips(transcribedClips, pacingPreset),
+      );
 
-        // Insert native clips onto timeline in a single batch
-        useTimelineStore.getState().withBatch(() => {
-          generatedTimelineClips.forEach((clip) => {
-            useTimelineStore.getState().addClip(clip);
-          });
-        });
+      if (generatedArtifacts.length > 0) {
+        commitCaptionArtifacts(generatedArtifacts, "Auto-Generate Captions");
 
         setErrorMsg(null);
       } else {
@@ -767,21 +803,208 @@ export const CaptionsTab: React.FC<TabProps> = () => {
 
   // Direct cue mutations
   const handleCueTextChange = (cue: CaptionCue, text: string) => {
-    if (!activeTrack) return;
-    execute(new UpdateCaptionCueCommand(activeTrack, { ...cue, text }));
-
-    // Also sync matching timeline clip if found
+    if (!activeTrack || activeTrack.locked) return;
+    const updatedCue = { ...cue, text };
+    const currentTimeline = useTimelineStore.getState();
     const matchingClip = timelineCaptionClips.find(
-      (c) => Math.abs(c.startTime - ticksToSeconds(cue.startTicks)) < 0.1,
+      (c) => c.captionCueId === cue.id || Math.abs(c.startTime - ticksToSeconds(cue.startTicks)) < 0.1,
     );
-    if (matchingClip) {
-      useTimelineStore.getState().updateClip(matchingClip.id, { text } as any);
-    }
+    const nextClips = matchingClip
+      ? currentTimeline.clips.map((clip) => clip.id === matchingClip.id ? { ...clip, text } : clip)
+      : currentTimeline.clips;
+    execute(
+      new CaptionTimelineSnapshotCommand(
+        currentTimeline,
+        {
+          ...currentTimeline,
+          captionTracks: currentTimeline.captionTracks.map((track) =>
+            track.id === activeTrack.id
+              ? { ...track, cues: track.cues.map((item) => item.id === cue.id ? updatedCue : item) }
+              : track,
+          ),
+          clips: nextClips,
+        },
+        "Edit Caption Text",
+      ),
+    );
+  };
+
+  const correctionCount = correctionFrom.trim()
+    ? captionTracks.reduce((total, track) => total + track.cues.reduce(
+      (count, cue) => count + countCaptionWordOccurrences(cue.text, correctionFrom),
+      0,
+    ), 0)
+    : 0;
+
+  const handleReplaceCaptionWord = () => {
+    const from = correctionFrom.trim();
+    const to = correctionTo.trim();
+    if (!from || !to || from.localeCompare(to, undefined, { sensitivity: "accent" }) === 0) return;
+    const currentTimeline = useTimelineStore.getState();
+    let replacements = 0;
+    const nextCaptionTracks = currentTimeline.captionTracks.map((track) => ({
+      ...track,
+      cues: track.cues.map((cue) => {
+        const result = replaceCaptionWord(cue.text, cue.words, from, to);
+        replacements += result.replacements;
+        return result.replacements > 0 ? { ...cue, text: result.text, words: result.words } : cue;
+      }),
+    }));
+    if (replacements === 0) return;
+    const nextClips = currentTimeline.clips.map((clip) => {
+      const captionClip = clip as TextClip;
+      if (captionClip.textRole !== "caption") return clip;
+      const result = replaceCaptionWord(captionClip.text || "", captionClip.words, from, to);
+      return result.replacements > 0 ? { ...captionClip, text: result.text, words: result.words } : clip;
+    });
+    execute(new CaptionTimelineSnapshotCommand(
+      currentTimeline,
+      { ...currentTimeline, captionTracks: nextCaptionTracks, clips: nextClips },
+      `Correct “${from}” → “${to}” in captions`,
+    ));
+    toast(`Corrected ${replacements} caption ${replacements === 1 ? "word" : "words"}`);
   };
 
   const handleCueDelete = (cueId: string) => {
-    if (!activeTrack) return;
-    execute(new RemoveCaptionCueCommand(activeTrack, cueId));
+    if (!activeTrack || activeTrack.locked) return;
+    const currentTimeline = useTimelineStore.getState();
+    execute(
+      new CaptionTimelineSnapshotCommand(
+        currentTimeline,
+        {
+          ...currentTimeline,
+          captionTracks: currentTimeline.captionTracks.map((track) =>
+            track.id === activeTrack.id
+              ? { ...track, cues: track.cues.filter((cue) => cue.id !== cueId) }
+              : track,
+          ),
+          clips: currentTimeline.clips.filter((clip) => (clip as TextClip).captionCueId !== cueId),
+        },
+        "Delete Caption Cue",
+      ),
+    );
+  };
+
+  const handleCueTimingChange = (cue: CaptionCue, field: "startTicks" | "endTicks", value: number) => {
+    if (!activeTrack || activeTrack.locked || !Number.isFinite(value)) return;
+    const nextStart = field === "startTicks" ? Math.max(0, value) : cue.startTicks;
+    const nextEnd = field === "endTicks" ? Math.max(nextStart + 1_000, value) : cue.endTicks;
+    const updatedCue = { ...cue, startTicks: nextStart, endTicks: nextEnd };
+    const currentTimeline = useTimelineStore.getState();
+    const matchingClip = timelineCaptionClips.find((clip) => clip.captionCueId === cue.id);
+    const nextClips = matchingClip
+      ? currentTimeline.clips.map((clip) => clip.id === matchingClip.id
+        ? { ...clip, startTime: nextStart / 1_000_000, duration: (nextEnd - nextStart) / 1_000_000, trimOut: (nextEnd - nextStart) / 1_000_000 }
+        : clip)
+      : currentTimeline.clips;
+    execute(new CaptionTimelineSnapshotCommand(
+      currentTimeline,
+      {
+        ...currentTimeline,
+        captionTracks: currentTimeline.captionTracks.map((track) =>
+          track.id === activeTrack.id ? { ...track, cues: track.cues.map((item) => item.id === cue.id ? updatedCue : item) } : track,
+        ),
+        clips: nextClips,
+      },
+      "Retiming Caption Cue",
+    ));
+  };
+
+  const handleCueSplit = (cue: CaptionCue) => {
+    if (!activeTrack || activeTrack.locked) return;
+    const splitAt = Math.min(
+      Math.max(playheadTime, ticksToSeconds(cue.startTicks) + 0.05),
+      ticksToSeconds(cue.endTicks) - 0.05,
+    );
+    if (splitAt <= ticksToSeconds(cue.startTicks) || splitAt >= ticksToSeconds(cue.endTicks)) return;
+    const splitTicks = secondsToTicks(splitAt);
+    const leftWords = (cue.words || []).filter((word) => word.start < splitAt - ticksToSeconds(cue.startTicks));
+    const rightWords = (cue.words || [])
+      .filter((word) => word.end > splitAt - ticksToSeconds(cue.startTicks))
+      .map((word) => ({ ...word, start: Math.max(0, word.start - (splitAt - ticksToSeconds(cue.startTicks))), end: Math.max(0, word.end - (splitAt - ticksToSeconds(cue.startTicks))) }));
+    const leftId = `${cue.id}-a`;
+    const rightId = `${cue.id}-b`;
+    const leftText = leftWords.length ? leftWords.map((word) => word.word).join(" ") : cue.text;
+    const rightText = rightWords.length ? rightWords.map((word) => word.word).join(" ") : cue.text;
+    const nextCues = activeTrack.cues.flatMap((item) => item.id === cue.id
+      ? [
+          { ...item, id: leftId, endTicks: splitTicks, text: leftText, words: leftWords },
+          { ...item, id: rightId, startTicks: splitTicks, text: rightText, words: rightWords },
+        ]
+      : [item]);
+    const currentTimeline = useTimelineStore.getState();
+    const original = timelineCaptionClips.find((clip) => clip.captionCueId === cue.id);
+    const nextClips = original
+      ? currentTimeline.clips.flatMap((clip) => clip.id !== original.id
+        ? [clip]
+        : [
+            { ...clip, id: generateId("caption-clip"), captionCueId: leftId, text: leftText, duration: splitAt - original.startTime, trimOut: splitAt - original.startTime, words: leftWords },
+            { ...clip, id: generateId("caption-clip"), captionCueId: rightId, text: rightText, startTime: splitAt, duration: original.startTime + original.duration - splitAt, trimOut: original.startTime + original.duration - splitAt, words: rightWords },
+          ])
+      : currentTimeline.clips;
+    execute(new CaptionTimelineSnapshotCommand(
+      currentTimeline,
+      {
+        ...currentTimeline,
+        captionTracks: currentTimeline.captionTracks.map((track) => track.id === activeTrack.id ? { ...track, cues: nextCues } : track),
+        clips: nextClips,
+      },
+      "Split Caption Cue",
+    ));
+  };
+
+  const handleCueMergeNext = (cue: CaptionCue) => {
+    if (!activeTrack || activeTrack.locked) return;
+    const index = activeTrack.cues.findIndex((item) => item.id === cue.id);
+    const nextCue = index >= 0 ? activeTrack.cues[index + 1] : undefined;
+    if (!nextCue) return;
+    const gap = Math.max(0, ticksToSeconds(nextCue.startTicks - cue.startTicks));
+    const mergedCue: CaptionCue = {
+      ...cue,
+      endTicks: Math.max(cue.endTicks, nextCue.endTicks),
+      text: `${cue.text.trim()} ${nextCue.text.trim()}`.trim(),
+      words: [
+        ...(cue.words || []),
+        ...(nextCue.words || []).map((word) => ({ ...word, start: word.start + gap, end: word.end + gap })),
+      ],
+    };
+    const currentTimeline = useTimelineStore.getState();
+    const nextClip = timelineCaptionClips.find((clip) => clip.captionCueId === nextCue.id);
+    const mergedClip = timelineCaptionClips.find((clip) => clip.captionCueId === cue.id);
+    const nextClips = currentTimeline.clips
+      .filter((clip) => clip.id !== nextClip?.id)
+      .map((clip) => clip.id === mergedClip?.id
+        ? { ...clip, text: mergedCue.text, duration: (mergedCue.endTicks - mergedCue.startTicks) / 1_000_000, trimOut: (mergedCue.endTicks - mergedCue.startTicks) / 1_000_000, words: mergedCue.words }
+        : clip);
+    execute(new CaptionTimelineSnapshotCommand(
+      currentTimeline,
+      {
+        ...currentTimeline,
+        captionTracks: currentTimeline.captionTracks.map((track) => track.id === activeTrack.id ? { ...track, cues: track.cues.filter((item) => item.id !== nextCue.id).map((item) => item.id === cue.id ? mergedCue : item) } : track),
+        clips: nextClips,
+      },
+      "Merge Caption Cues",
+    ));
+  };
+
+  const handleCaptionTrackMeta = (patch: Partial<CaptionTrack>) => {
+    if (!activeTrack || activeTrack.locked && patch.locked === undefined) return;
+    const currentTimeline = useTimelineStore.getState();
+    const nextTrack = { ...activeTrack, ...patch };
+    const nextTimelineTracks = currentTimeline.tracks.map((track) =>
+      track.id === timelineCaptionTrack?.id
+        ? { ...track, visible: patch.visible ?? track.visible, locked: patch.locked ?? track.locked }
+        : track,
+    );
+    execute(new CaptionTimelineSnapshotCommand(
+      currentTimeline,
+      {
+        ...currentTimeline,
+        captionTracks: currentTimeline.captionTracks.map((track) => track.id === activeTrack.id ? nextTrack : track),
+        tracks: nextTimelineTracks,
+      },
+      patch.visible === undefined ? "Lock Caption Track" : "Toggle Caption Track Visibility",
+    ));
   };
 
   return (
@@ -944,10 +1167,10 @@ export const CaptionsTab: React.FC<TabProps> = () => {
               }`}
             >
               <Sparkles className={`w-3.5 h-3.5 ${isGenerating ? "animate-spin" : ""}`} />
-              {isGenerating ? (generationProgress || "Generating captions…") : "Auto-Generate Captions"}
+              {isGenerating ? (generationProgress || "Generating captions…") : "Auto Captions"}
             </button>
             {isGenerating && (
-              <ClypraProgressBar
+              <VidexProgressBar
                 size="xs"
                 variant="gradient"
                 animated={true}
@@ -957,6 +1180,18 @@ export const CaptionsTab: React.FC<TabProps> = () => {
           </div>
         </div>
 
+
+        {/* ── Section: Lyric Sync (pasted lyrics / LRC → timed karaoke lines) ── */}
+        <LyricsSyncPanel
+          clips={clips}
+          mediaAssets={mediaAssets}
+          lyricClips={timelineCaptionClips}
+          whisperModel={selectedModel}
+          whisperLanguage={captionSettings.language || "auto"}
+          whisperReady={isModelDownloaded}
+          onOpenSettings={toggleSettingsModal}
+          onApply={commitCaptionArtifacts}
+        />
 
         {/* ── Section: Caption Styling ── */}
         <div className="space-y-2 p-2.5 rounded-xl bg-surface-raised/40 border border-white/6">
@@ -1013,7 +1248,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                   onClick={() => loadCaptionTemplates(true)}
                   disabled={isLoadingTemplates}
                   className="flex items-center gap-1 text-[10px] text-text-muted hover:text-accent transition-colors disabled:opacity-50 cursor-pointer"
-                  title="Check for newly published caption templates from Clypra Studio"
+                  title="Check for newly published caption templates from Videx"
                 >
                   <RefreshCw className={`w-3 h-3 ${isLoadingTemplates ? "animate-spin" : ""}`} />
                   Refresh
@@ -1133,7 +1368,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                   <div className="space-y-1 max-w-[240px]">
                     <p className="text-xs font-semibold text-text-primary">No Caption Templates Found</p>
                     <p className="text-[11px] text-text-muted leading-snug">
-                      Design and publish caption templates in Clypra Studio to see them here.
+                      Design and publish caption templates in Videx to see them here.
                     </p>
                   </div>
                   <button
@@ -1184,7 +1419,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                 </div>
 
                 <div className="flex flex-col justify-end">
-                  <ClypraSlider
+                  <VidexSlider
                     label="Font Size"
                     min={18}
                     max={64}
@@ -1273,7 +1508,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                 </div>
                 {hasStroke && (
                   <div className="pt-1.5 border-t border-white/5">
-                    <ClypraSlider
+                    <VidexSlider
                       label="Stroke Width"
                       min={1}
                       max={8}
@@ -1386,9 +1621,67 @@ export const CaptionsTab: React.FC<TabProps> = () => {
           <h4 className="text-[10px] font-semibold uppercase tracking-widest text-text-muted/70">
             Caption Cues
           </h4>
-          <span className="text-[10px] font-semibold tabular-nums text-text-muted bg-surface-raised px-1.5 py-0.5 rounded-full border border-white/8">
-            {cues.length} cues
-          </span>
+          <div className="flex items-center gap-1.5">
+            {activeTrack && (
+              <>
+                <button
+                  onClick={() => handleCaptionTrackMeta({ visible: !activeTrack.visible })}
+                  className={`p-1 rounded hover:bg-white/10 ${activeTrack.visible ? "text-text-muted" : "text-status-warning"}`}
+                  title={activeTrack.visible ? "Hide caption track" : "Show caption track"}
+                >
+                  {activeTrack.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                </button>
+                <button
+                  onClick={() => handleCaptionTrackMeta({ locked: !activeTrack.locked })}
+                  className={`p-1 rounded hover:bg-white/10 ${activeTrack.locked ? "text-accent" : "text-text-muted"}`}
+                  title={activeTrack.locked ? "Unlock caption track" : "Lock caption track"}
+                >
+                  {activeTrack.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                </button>
+              </>
+            )}
+            <span className="text-[10px] font-semibold tabular-nums text-text-muted bg-surface-raised px-1.5 py-0.5 rounded-full border border-white/8">
+              {cues.length} cues
+            </span>
+          </div>
+        </div>
+
+        <div className="mx-3 mb-2 rounded-lg border border-white/8 bg-background/35 p-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-semibold text-text-primary">Correct a word everywhere</span>
+            {correctionCount > 0 && (
+              <span className="text-[9px] tabular-nums text-accent">{correctionCount} match{correctionCount === 1 ? "" : "es"}</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              value={correctionFrom}
+              onChange={(event) => setCorrectionFrom(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") handleReplaceCaptionWord(); }}
+              placeholder="Detected word"
+              aria-label="Detected caption word"
+              className="min-w-0 flex-1 h-6 rounded-md border border-white/10 bg-background px-1.5 text-[10px] text-text-primary outline-none focus:border-accent/60"
+            />
+            <span className="text-[10px] text-text-muted">→</span>
+            <input
+              value={correctionTo}
+              onChange={(event) => setCorrectionTo(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") handleReplaceCaptionWord(); }}
+              placeholder="Correct word"
+              aria-label="Correct caption word"
+              className="min-w-0 flex-1 h-6 rounded-md border border-white/10 bg-background px-1.5 text-[10px] text-text-primary outline-none focus:border-accent/60"
+            />
+            <button
+              type="button"
+              onClick={handleReplaceCaptionWord}
+              disabled={!correctionFrom.trim() || !correctionTo.trim() || correctionCount === 0 || activeTrack?.locked}
+              className="h-6 shrink-0 rounded-md border border-accent/30 bg-accent/10 px-2 text-[10px] font-semibold text-accent hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-40"
+              title="Replace this whole word in every caption cue"
+            >
+              Replace all
+            </button>
+          </div>
+          <p className="mt-1 text-[9px] leading-tight text-text-muted">Timing and karaoke word timestamps stay unchanged.</p>
         </div>
 
         <div className="flex-1 overflow-y-auto scrollbar-thin px-3 pb-3 space-y-2">
@@ -1440,6 +1733,27 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                     <span className="text-text-muted/40">→</span>
                     <span className="font-mono">{formatSrtTimestamp(cue.endTicks)}</span>
 
+                    <div className="hidden group-hover:flex items-center gap-1 ml-1">
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        defaultValue={startSec.toFixed(2)}
+                        onBlur={(event) => handleCueTimingChange(cue, "startTicks", secondsToTicks(Number(event.target.value)))}
+                        className="w-12 h-5 px-1 rounded bg-background border border-white/10 text-[9px] font-mono text-text-primary"
+                        aria-label="Cue start time in seconds"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        defaultValue={(startSec + durationSec).toFixed(2)}
+                        onBlur={(event) => handleCueTimingChange(cue, "endTicks", secondsToTicks(Number(event.target.value)))}
+                        className="w-12 h-5 px-1 rounded bg-background border border-white/10 text-[9px] font-mono text-text-primary"
+                        aria-label="Cue end time in seconds"
+                      />
+                    </div>
+
                     <span className="flex-1" />
 
                     {!compliance.isTitleSafe && (
@@ -1448,6 +1762,21 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                       </span>
                     )}
 
+                    <button
+                      onClick={() => handleCueSplit(cue)}
+                      className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-accent transition-opacity"
+                      title="Split cue at playhead"
+                      disabled={playheadTime <= startSec || playheadTime >= startSec + durationSec}
+                    >
+                      <Scissors className="w-3 h-3" />
+                    </button>
+                    <button
+                      onClick={() => handleCueMergeNext(cue)}
+                      className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-accent transition-opacity"
+                      title="Merge with next cue"
+                    >
+                      <GitMerge className="w-3 h-3" />
+                    </button>
                     <button
                       onClick={() => handleCueDelete(cue.id)}
                       className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-destructive transition-opacity"
