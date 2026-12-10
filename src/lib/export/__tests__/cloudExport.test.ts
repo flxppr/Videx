@@ -2,6 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { isCloudRenderAvailable, renderViaCloud } from "../cloudExport";
 import type { Project } from "@/types";
 
+// Cloud rendering is an explicit opt-in service. The production default has
+// no API base URL, while these tests exercise the configured-service path.
+vi.mock("@/lib/api/apiUtils", () => ({
+  getApiBaseUrl: () => "https://videx.test",
+  getApiHeaders: () => ({
+    "Content-Type": "application/json",
+    "X-Videx-Client": "videx-test",
+  }),
+}));
+
 const dummyProject: Project = {
   id: "test-proj-1",
   name: "Test Project",

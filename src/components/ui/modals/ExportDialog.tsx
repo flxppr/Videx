@@ -156,7 +156,17 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   onClose,
 }) => {
   const { project, mediaAssets, renameProject } = useProjectStore();
-  const { clips, tracks, transitions, epoch, getTimelineEndTime } =
+  const {
+    clips,
+    tracks,
+    transitions,
+    gaps,
+    markers,
+    captionTracks,
+    mainVideoTrackId,
+    epoch,
+    getTimelineEndTime,
+  } =
     useTimelineStore();
   const exportHistory = useExportHistoryStore((state) => state.entries);
   const addExportHistoryEntry = useExportHistoryStore((state) => state.addEntry);
@@ -173,7 +183,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   const [blockedAudioAssets, setBlockedAudioAssets] = useState<MissingAudioAsset[]>([]);
   const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean | null>(null);
   const [ffmpegVersion, setFfmpegVersion] = useState<string>("");
-  const [mobileExportMode, setMobileExportMode] = useState<"cloud" | "clypra">("cloud");
+  const [mobileExportMode, setMobileExportMode] = useState<"cloud" | "local">("cloud");
 
   // Project Rename State
   const [isEditingName, setIsEditingName] = useState(false);
@@ -383,15 +393,15 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     if (!project) return;
     try {
       const { toRustProject } = await import("@/types/serialization");
-      const { gaps, markers } = useTimelineStore.getState();
-
       const rustProject = toRustProject(project, {
         tracks,
         clips,
         transitions,
         gaps,
         markers,
+        captionTracks,
         mediaAssets,
+        mainVideoTrackId,
       });
 
       const blob = new Blob([JSON.stringify(rustProject, null, 2)], {
@@ -400,7 +410,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${project.name || "video-project"}.clypra`;
+      a.download = `${project.name || "video-project"}.videx`;
       a.click();
       URL.revokeObjectURL(url);
 
@@ -409,7 +419,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     } catch (err) {
       console.error("[ExportDialog] Failed to export project file:", err);
     }
-  }, [project, tracks, clips, transitions, mediaAssets, onClose]);
+  }, [project, tracks, clips, transitions, gaps, markers, captionTracks, mainVideoTrackId, mediaAssets, onClose]);
 
   // ─── Mobile Cloud Export Handler ────────────────────────────────────
   const handleCloudExport = useCallback(async () => {
@@ -471,11 +481,11 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           if (cloudAvailable) {
             setMobileExportMode("cloud");
           } else {
-            setMobileExportMode("clypra");
+            setMobileExportMode("local");
           }
         } catch (err) {
           console.error("[ExportDialog] Capability check failed:", err);
-          setMobileExportMode("clypra");
+          setMobileExportMode("local");
         }
       };
       checkMobileCapabilities();
@@ -759,8 +769,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     className="text-[10px] text-text-muted truncate"
                     title={
                       cleanEngineVersion(ffmpegVersion)
-                        ? `Clypra Media Engine (Bundled · v${cleanEngineVersion(ffmpegVersion)})`
-                        : "Clypra Media Engine (Bundled)"
+                        ? `Videx Media Engine (Bundled · v${cleanEngineVersion(ffmpegVersion)})`
+                        : "Videx Media Engine (Bundled)"
                     }
                   >
                     {cleanEngineVersion(ffmpegVersion)
@@ -777,7 +787,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                       Export engine unavailable
                     </span>
                     <span className="text-[9px] text-text-muted leading-tight block mt-0.5">
-                      Please restart Clypra
+                      Please restart Videx
                     </span>
                   </div>
                 </div>
@@ -932,7 +942,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                         </div>
                       </div>
                     )}
-                    {mobileExportMode === "clypra" && (
+                    {mobileExportMode === "local" && (
                       <div className="rounded-lg border border-amber-500/20 bg-amber-500/2 p-4 flex gap-3 items-start">
                         <Download className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                         <div>
@@ -942,7 +952,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                           <p className="text-[11px] text-text-muted leading-relaxed">
                             On-device encoding and Cloud Rendering are currently
                             unavailable. You can export the project metadata
-                            file (.clypra) and open it on Clypra Desktop to
+                            file (.videx) and open it on Videx Desktop to
                             render it at full quality.
                           </p>
                         </div>
@@ -1028,7 +1038,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                       </p>
                       <p className="text-[11px] text-text-muted mt-0.5 leading-relaxed">
                         The video export engine could not be initialized. Please
-                        restart Clypra or contact support if the issue persists.
+                        restart Videx or contact support if the issue persists.
                       </p>
                     </div>
                   </div>
@@ -1321,7 +1331,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     Export Blocked: Missing Dependencies
                   </h3>
                   <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
-                    Clypra prevents silent visual degradation and missing image content.
+                    Videx prevents silent visual degradation and missing image content.
                     {blockedImageAssets.length > 0 || blockedAudioAssets.length > 0
                       ? " Restore the missing media assets below before exporting; media cannot be force-exported."
                       : " Restore the dependencies below before exporting, or explicitly force-export with base typography."}

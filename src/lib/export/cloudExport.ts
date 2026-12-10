@@ -6,7 +6,7 @@ import { getApiBaseUrl, getApiHeaders } from "../api/apiUtils";
  *
  * NOTE: Mobile cloud rendering is currently marked as low priority / disabled.
  * When enabled in the future, this module dispatches project payloads to
- * the dedicated Clypra cloud rendering backend.
+ * the dedicated Videx cloud rendering backend.
  */
 
 export async function isCloudRenderAvailable(): Promise<boolean> {

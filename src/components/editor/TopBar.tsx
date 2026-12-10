@@ -9,6 +9,8 @@ import {
   ChevronDown,
   Image as ImageIcon,
   Video as VideoIcon,
+  Film,
+  Save,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { useProjectStore } from "@/store/projectStore";
@@ -20,6 +22,8 @@ import { LayoutPresetMenu } from "./layout/LayoutPresetMenu";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
 import { forceRepaintNativeProgramPreview } from "@/components/editor/preview/NativeProgramPreview";
 import { useClickOutside } from "@/hooks";
+import { OverlayPopover } from "@/components/ui/primitives/OverlayPortal";
+import { VidexLogo } from "@/components/brand/VidexLogo";
 
 // Lazy load ExportDialog
 const ExportDialog = lazy(() => import("../ui/ExportDialog").then((m) => ({ default: m.ExportDialog })));
@@ -37,6 +41,8 @@ interface TopBarProps {
 
 const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const projectName = useProjectStore((s) => s.project?.name);
+  const isDirty = useProjectStore((s) => s.isDirty);
+  const saveCurrentProject = useProjectStore((s) => s.saveCurrentProject);
   const closeProject = useProjectStore((s) => s.closeProject);
   const toggleSettingsModal = useUIStore((s) => s.toggleSettingsModal);
   const toggleTransferModal = useUIStore((s) => s.toggleTransferModal);
@@ -47,9 +53,11 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showThumbnailWorkspace, setShowThumbnailWorkspace] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const exportMenuPanelRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(exportMenuRef, () => setShowExportMenu(false), { enabled: showExportMenu });
+  useClickOutside([exportMenuRef, exportMenuPanelRef], () => setShowExportMenu(false), { enabled: showExportMenu });
 
   useEffect(() => {
     if (showExportDialog || showThumbnailWorkspace || showExportMenu) {
@@ -98,12 +106,45 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             <Home className="w-4 h-4" />
           </Button>
           <div className="h-4 w-px bg-border/70" aria-hidden="true" />
+          <VidexLogo className="h-5 w-5 shrink-0" />
           <span
             className="max-w-[180px] truncate text-xs font-semibold text-text-primary sm:max-w-[320px]"
             title={projectName}
           >
             {projectName || "Untitled project"}
           </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isSaving}
+            onClick={async () => {
+              setIsSaving(true);
+              try {
+                const receipt = await saveCurrentProject();
+                if (!receipt?.verified) throw new Error("Project save was not verified");
+              } catch (error) {
+                console.error("[TopBar] Explicit project save failed", error);
+                useProjectStore.getState().showToast("Could not verify project save", "error");
+              } finally {
+                setIsSaving(false);
+              }
+            }}
+            title="Save project (Ctrl/Cmd+S)"
+            className={`h-6 px-2 gap-1 text-[10px] ${isDirty ? "text-accent" : "text-text-muted"}`}
+          >
+            <Save className="h-3.5 w-3.5" />
+            {isSaving ? "Saving…" : "Save"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowExportDialog(true)}
+            title="Render the complete timeline to a video file"
+            className="h-6 px-2 gap-1 text-[10px] text-text-muted hover:text-accent"
+          >
+            <Film className="h-3.5 w-3.5" />
+            Render
+          </Button>
         </div>
 
         <div
@@ -177,9 +218,11 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             </div>
 
             {showExportMenu && (
-              <div
-                className="absolute right-0 top-full mt-1.5 w-56 rounded-xl bg-neutral-900/95 border border-neutral-800 shadow-2xl p-1.5 z-50 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150"
-                style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+              <OverlayPopover
+                anchorRef={exportMenuRef}
+                panelRef={exportMenuPanelRef}
+                placement="bottom-end"
+                className="w-56 rounded-xl bg-neutral-900/95 border border-neutral-800 shadow-2xl p-1.5 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150"
               >
                 <button
                   type="button"
@@ -219,7 +262,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                     </span>
                   </div>
                 </button>
-              </div>
+              </OverlayPopover>
             )}
           </div>
         </div>

@@ -4,6 +4,8 @@ import type {
   AudioKeyframe,
   ClipAudioProperties,
 } from "./audio";
+export * from "./tracking";
+import type { TrackingAttachment, TrackingResult } from "./tracking";
 
 export type AspectRatio =
   | "original"
@@ -155,6 +157,8 @@ export interface Project {
   audioModelVersion?: number;
   /** Version of the first-class caption model. */
   captionModelVersion?: number;
+  /** Persisted local face/object tracking analyses. */
+  trackingData?: TrackingResult[];
 }
 
 export type ThumbnailPlatformPresetKind =
@@ -307,6 +311,26 @@ export interface MediaAsset {
   stickerSourceId?: string;
   streams?: MediaStreamInfo[];
   derivedFrom?: DerivedMediaProvenance;
+  /** Provenance for locally generated media that should remain a normal asset. */
+  generatedAudio?: {
+    provider: "elevenlabs";
+    fingerprint: string;
+    voiceId: string;
+    modelId: string;
+    text: string;
+    createdAt: number;
+  };
+  /** Provenance for non-destructive generated derivatives such as voice isolation. */
+  generatedDerivative?: {
+    provider: "elevenlabs";
+    operation: "voice-isolation";
+    fingerprint: string;
+    sourceAssetId: string;
+    sourceClipId?: string;
+    sourceTrimIn?: number;
+    sourceTrimOut?: number;
+    createdAt: number;
+  };
   /** Whether the media asset file was detected as missing/offline on disk */
   isMissing?: boolean;
 }
@@ -531,6 +555,8 @@ export interface Clip {
   visualKeyframes?: Partial<
     Record<VisualPropertyKey, VisualPropertyKeyframe[]>
   >;
+  /** Optional reversible attachment to a persisted tracking result. */
+  trackingAttachment?: TrackingAttachment;
   /** One-click kinetic motion preset configuration (In, Out, Loop) */
   motion?: import("./motion").ClipMotionConfig;
   /** Cinematic GPU shutter motion blur configuration */
@@ -559,6 +585,8 @@ export type EasingType = KeyframeEasing;
 
 export interface VisualPropertyKeyframe extends Keyframe<number> {
   easing?: EasingType;
+  /** Identifies generated motion so detach can preserve authored keyframes. */
+  generatedBy?: string;
 }
 
 export interface ClipMotionBlurConfig {
@@ -609,6 +637,8 @@ export interface ClipEffect {
   renderer: string; // "shake", "blur", "glitch", etc.
   params: Record<string, any>; // Effect-specific parameters
   name?: string;
+  /** Non-destructive bypass state. Omitted means enabled for legacy projects. */
+  enabled?: boolean;
 
   // Timing (relative to clip)
   startTime: number;
@@ -719,13 +749,15 @@ export interface TextAnimation {
   type: TextAnimationType;
   duration: number; // in seconds
   easing: "linear" | "ease-in" | "ease-out" | "ease-in-out";
+  /** When true, the canonical visualKeyframes track is the source of truth. */
+  keyframeDriven?: boolean;
 }
 
 export interface TextClip extends Clip {
   kind: "text";
   text: string;
   /**
-   * Stable font identifier from the Clypra font registry.
+   * Stable font identifier from the Videx font registry.
    * Derived from the registry's FontRecord.id at clip creation time.
    * When present, takes priority over fontFamily for registry lookups.
    * For bundled fonts: e.g. "inter-variable", "bebas-neue", "impact".
@@ -765,6 +797,14 @@ export interface TextClip extends Clip {
   textRole?: "caption" | "title";
   /** Word-level timestamps for karaoke-style caption highlighting (optional) */
   words?: CaptionWord[];
+  /** Stable link to the cue model used by the caption editor. */
+  captionCueId?: string;
+  /** Persisted colors used by the existing native word-timestamp renderer. */
+  captionKaraokeStyle?: {
+    activeColor: string;
+    spokenColor: string;
+    upcomingColor: string;
+  };
   stroke?: {
     color: string;
     width: number;

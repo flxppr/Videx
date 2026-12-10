@@ -916,11 +916,17 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
         lastPersistedSnapshot = null;
         lastPersistedProjectId = project.id;
+        const normalizedMediaAssets = (effectivePayload?.mediaAssets ?? []).map(
+          normalizeMediaAsset,
+        );
+        // Keep the project metadata view and the runtime asset store in sync.
+        // Several editor workflows read project.mediaAssets (while preview
+        // reads the dedicated store); after reopen, leaving the former with
+        // the raw/stale list makes clips appear on the timeline without a
+        // usable source for those workflows.
         set({
-          project,
-          mediaAssets: (effectivePayload?.mediaAssets ?? []).map(
-            normalizeMediaAsset,
-          ),
+          project: { ...project, mediaAssets: normalizedMediaAssets },
+          mediaAssets: normalizedMediaAssets,
         });
 
         const allPayloadClips = flattenClips(effectivePayload?.clips);
@@ -1050,7 +1056,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         );
         try {
           const { prewarmDecoders } = await import("@/lib/platform/tauri");
-          const videoAssets = (payload?.mediaAssets ?? []).filter(
+          const videoAssets = (effectivePayload?.mediaAssets ?? []).filter(
             (a) => a.type === "video",
           );
           if (videoAssets.length > 0) {
@@ -1137,11 +1143,16 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       if (existingIndex >= 0) {
         const updated = [...state.mediaAssets];
         updated[existingIndex] = { ...updated[existingIndex], ...asset };
-        return { mediaAssets: updated };
+        return {
+          mediaAssets: updated,
+          project: state.project ? { ...state.project, mediaAssets: updated } : state.project,
+        };
       }
 
+      const updated = [...state.mediaAssets, asset];
       return {
-        mediaAssets: [...state.mediaAssets, asset],
+        mediaAssets: updated,
+        project: state.project ? { ...state.project, mediaAssets: updated } : state.project,
       };
     });
     get().scheduleAutoSave();
@@ -1173,18 +1184,26 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   updateMediaAsset: (assetId, updates) => {
-    set((state) => ({
-      mediaAssets: state.mediaAssets.map((a) =>
+    set((state) => {
+      const updated = state.mediaAssets.map((a) =>
         a.id === assetId ? { ...a, ...updates } : a,
-      ),
-    }));
+      );
+      return {
+        mediaAssets: updated,
+        project: state.project ? { ...state.project, mediaAssets: updated } : state.project,
+      };
+    });
     get().scheduleAutoSave();
   },
 
   removeMediaAsset: (assetId) => {
-    set((state) => ({
-      mediaAssets: state.mediaAssets.filter((a) => a.id !== assetId),
-    }));
+    set((state) => {
+      const updated = state.mediaAssets.filter((a) => a.id !== assetId);
+      return {
+        mediaAssets: updated,
+        project: state.project ? { ...state.project, mediaAssets: updated } : state.project,
+      };
+    });
     get().scheduleAutoSave();
   },
 
@@ -1225,7 +1244,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       (a, i) => a.isMissing !== assets[i].isMissing,
     );
     if (hasChanges) {
-      set({ mediaAssets: updatedAssets });
+      set((state) => ({
+        mediaAssets: updatedAssets,
+        project: state.project ? { ...state.project, mediaAssets: updatedAssets } : state.project,
+      }));
     }
 
     return missingIds;
@@ -1341,7 +1363,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       const finalAssets = allUpdatedAssets.some((a) => a.id === assetId)
         ? allUpdatedAssets
         : [...allUpdatedAssets, updatedTargetAsset];
-      set({ mediaAssets: finalAssets });
+      set((state) => ({
+        mediaAssets: finalAssets,
+        project: state.project ? { ...state.project, mediaAssets: finalAssets } : state.project,
+      }));
 
       // 4. Update timeline clips referencing relinked assets
       try {

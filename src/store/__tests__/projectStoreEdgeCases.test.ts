@@ -39,7 +39,7 @@ describe("projectStore Edge Cases & Sanitization", () => {
     });
 
     it("handles complex unicode and emoji project names correctly", async () => {
-      const emojiName = "🎬 Clypra Video Editor Project 🚀✨";
+      const emojiName = "🎬 Videx Video Editor Project 🚀✨";
       const store = useProjectStore.getState();
       await store.createProject(emojiName, "16:9", 30);
       expect(useProjectStore.getState().project?.name).toBe(emojiName);
@@ -91,10 +91,44 @@ describe("projectStore Edge Cases & Sanitization", () => {
       store.addMediaAsset(asset1);
       store.addMediaAsset(asset2);
       expect(useProjectStore.getState().mediaAssets.length).toBe(2);
+      expect(useProjectStore.getState().project).toBeNull();
 
       store.removeMediaAsset("asset-1");
       expect(useProjectStore.getState().mediaAssets.length).toBe(1);
       expect(useProjectStore.getState().mediaAssets[0].id).toBe("asset-2");
+    });
+
+    it("keeps the project asset view synchronized for reopen-safe workflows", async () => {
+      const project: Project = {
+        id: "media-sync-project",
+        name: "Media Sync",
+        createdAt: 1,
+        updatedAt: 1,
+        aspectRatio: "16:9",
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        frameRate: 30,
+        duration: 10,
+      };
+
+      await useProjectStore.getState().loadProject(project, {
+        tracks: [],
+        clips: [],
+        mediaAssets: [{
+          id: "asset-reopened",
+          name: "reopened.mp4",
+          path: "C:/media/reopened.mp4",
+          type: "video",
+          duration: 10,
+          size: 1,
+        }],
+      });
+
+      expect(useProjectStore.getState().project?.mediaAssets?.[0]).toMatchObject({
+        id: "asset-reopened",
+        path: "C:/media/reopened.mp4",
+      });
+      expect(useProjectStore.getState().mediaAssets[0].id).toBe("asset-reopened");
     });
   });
 

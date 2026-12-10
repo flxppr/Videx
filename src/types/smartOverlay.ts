@@ -343,7 +343,7 @@ export const SMART_OVERLAY_PRESETS: SmartOverlayPreset[] = [
       type: "social",
       data: {
         platform: "x",
-        name: "Clypra Studio",
+        name: "Videx",
         handle: "@clyprastudio",
         verified: true,
         message: "Professional video editing—free & open source forever. 🚀",
@@ -374,7 +374,7 @@ export const SMART_OVERLAY_PRESETS: SmartOverlayPreset[] = [
       data: {
         name: "Alex Rivera",
         title: "Lead Systems Architect",
-        company: "Clypra Core Team",
+        company: "Videx Core Team",
         accentColor: "#8B5CF6",
       },
     },

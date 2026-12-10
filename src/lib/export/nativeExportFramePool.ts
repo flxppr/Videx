@@ -56,7 +56,7 @@ function toUint8Array(value: ArrayBuffer | Uint8Array | number[]): Uint8Array {
 
 /**
  * Supplies the compatibility exporter with stable canvas-backed video sources
- * whose pixels come from Clypra's native sequential FFmpeg decoder, avoiding
+ * whose pixels come from Videx's native sequential FFmpeg decoder, avoiding
  * WebKit's slow paused-video seek path.
  */
 export class NativeExportFramePool {

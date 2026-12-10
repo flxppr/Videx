@@ -53,4 +53,13 @@ describe("independent UI theme and clip palette composition", () => {
       expect(Object.keys(uiTheme).some((key) => clipKeys.has(key))).toBe(false);
     }
   });
+
+  it("persists selected themes through the existing local settings record", () => {
+    useSettingsStore.getState().setUiTheme("ocean");
+    useSettingsStore.getState().setClipPalette("rose-cut");
+
+    const persisted = JSON.parse(localStorage.getItem("clypra-settings") || "{}");
+    expect(persisted.state.uiTheme).toBe("ocean");
+    expect(persisted.state.clipPalette).toBe("rose-cut");
+  });
 });

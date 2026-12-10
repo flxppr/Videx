@@ -27,7 +27,7 @@ vi.mock("lottie-web", () => ({
   },
 }));
 
-// Mock pixi.js for legacy engine dependencies (Pixi is no longer used in Clypra)
+// Mock pixi.js for legacy engine dependencies (Pixi is no longer used in Videx)
 vi.mock("pixi.js", () => {
   class MockContainer {
     addChild = vi.fn();

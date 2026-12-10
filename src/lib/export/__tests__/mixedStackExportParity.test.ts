@@ -57,7 +57,7 @@ describe("Mixed-Stack Export Parity (#1 Empirical Verification)", () => {
     zIndex: 2,
     trackIndex: 0, // top track
     layerType: "text",
-    text: "Clypra Hardened Parity",
+    text: "Videx Hardened Parity",
     fontFamily: "Inter",
     fontSize: 48,
     color: "#FFFFFF",

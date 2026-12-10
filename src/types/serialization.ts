@@ -17,7 +17,7 @@
 
 import { AUDIO_MODEL_VERSION, normalizeClipAudioProperties } from "./audio";
 import { CAPTION_MODEL_VERSION, type CaptionTrack } from "./captions";
-import type { Project, MediaAsset, Track, Clip, AspectRatio, TransitionTimelineItem, TimelineMarker, CanvasBackgroundConfig, MediaStreamInfo, DerivedMediaProvenance, ClipAudioProperties } from "./index";
+import type { Project, MediaAsset, Track, Clip, AspectRatio, TransitionTimelineItem, TimelineMarker, CanvasBackgroundConfig, MediaStreamInfo, DerivedMediaProvenance, ClipAudioProperties, TrackingResult } from "./index";
 import type { Gap } from "./gap";
 
 // ============================================================================
@@ -55,6 +55,7 @@ export interface RustProject {
   audio_model_version?: number | null;
   caption_model_version?: number | null;
   caption_tracks?: any[] | null;
+  tracking_data?: TrackingResult[] | null;
 }
 
 /**
@@ -85,6 +86,8 @@ export interface RustMediaAsset {
   };
   streams?: MediaStreamInfo[];
   derived_from?: DerivedMediaProvenance;
+  generatedAudio?: MediaAsset["generatedAudio"];
+  generatedDerivative?: MediaAsset["generatedDerivative"];
 }
 
 /**
@@ -198,6 +201,7 @@ export function validateAndMigrateProjectPayload(input: unknown): ProjectPersist
     timeline_schema_version: raw.timeline_schema_version ?? raw.timelineSchemaVersion,
     audio_model_version: raw.audio_model_version ?? raw.audioModelVersion,
     main_video_track_id: raw.main_video_track_id ?? raw.mainVideoTrackId,
+    tracking_data: raw.tracking_data ?? raw.trackingData,
   };
   if (typeof rust.id !== "string" || !rust.id.trim()) throw new Error("Project payload is missing a valid id");
   if (typeof rust.name !== "string" || !rust.name.trim()) throw new Error("Project payload is missing a valid name");
@@ -325,6 +329,7 @@ export function fromRustProject(rust: RustProject): Project {
     timelineSchemaVersion: rust.timeline_schema_version ?? 1,
     audioModelVersion: rust.audio_model_version ?? AUDIO_MODEL_VERSION,
     captionModelVersion: rust.caption_model_version ?? CAPTION_MODEL_VERSION,
+    trackingData: rust.tracking_data ?? undefined,
   };
 }
 
@@ -355,6 +360,8 @@ export function fromRustMediaAsset(rust: RustMediaAsset): MediaAsset {
     stickerSourceId: rust.stickerSourceId,
     streams: rust.streams,
     derivedFrom: rust.derived_from,
+    generatedAudio: rust.generatedAudio,
+    generatedDerivative: rust.generatedDerivative,
   };
 }
 
@@ -546,6 +553,7 @@ export function toRustProject(
     audio_model_version: frontend.audioModelVersion ?? AUDIO_MODEL_VERSION,
     caption_model_version: frontend.captionModelVersion ?? CAPTION_MODEL_VERSION,
     caption_tracks: options?.captionTracks ?? [],
+    tracking_data: frontend.trackingData ?? [],
     ...(options?.mainVideoTrackId !== undefined
       ? { main_video_track_id: options.mainVideoTrackId }
       : {}),
@@ -579,6 +587,8 @@ export function toRustMediaAsset(frontend: MediaAsset): RustMediaAsset {
     stickerSourceId: frontend.stickerSourceId,
     streams: frontend.streams,
     derived_from: frontend.derivedFrom,
+    generatedAudio: frontend.generatedAudio,
+    generatedDerivative: frontend.generatedDerivative,
   };
 }
 

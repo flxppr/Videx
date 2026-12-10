@@ -1,7 +1,7 @@
 /**
  * Export Preflight Dependency Verification
  *
- * Implements §1.2 of the Clypra Text Effects Architecture:
+ * Implements §1.2 of the Videx Text Effects Architecture:
  * - Scans project clips for text effect and font dependencies prior to export.
  * - Prevents silent degradation: blocks export if any text effect is un-cached offline.
  * - Requires explicit user confirmation to proceed with base typography fallback.

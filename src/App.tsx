@@ -35,11 +35,18 @@ import { importMediaPaths, getMediaType } from "@/hooks/useMediaImport";
 import { installNativeDiagnostics } from "@/core/runtime/nativeDiagnostics";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
 import { perfLogService } from "@/services/perfLogService";
+import type { ProjectTemplate } from "@/features/templates/projectTemplates";
 
 // const isExternalOrDataUrl = (value: string) => value.startsWith("data:") || value.startsWith("http") || value.startsWith("asset://");
 
 const App = () => {
-  const { project, createProject, loadProject, setRecentProjects } =
+  const {
+    project,
+    createProject,
+    createProjectFromTemplate,
+    loadProject,
+    setRecentProjects,
+  } =
     useProjectStore();
   const [isLoading, setIsLoading] = useState(true);
   const {
@@ -115,8 +122,7 @@ const App = () => {
 
         // ── Perf-log session ─────────────────────────────────────────────
         // Open a stable session ID scoped to this app launch. The session file
-        // accumulates all telemetry locally and is uploaded as a single payload
-        // when the window closes, replacing hundreds of per-rollup API calls.
+        // accumulates bounded runtime diagnostics locally for troubleshooting.
         if (platform.isTauri() && !perfLogService.getSessionId()) {
           const launchSessionId = `launch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           void perfLogService.openSession(launchSessionId);
@@ -443,20 +449,29 @@ const App = () => {
     }
   };
 
-  const handleOpenProject = async (entry: RecentProjectEntry) => {
+  const handleCreateProjectFromTemplate = async (
+    template: ProjectTemplate,
+    name: string,
+  ) => {
+    useUIStore.getState().exitSourceMode();
+    await createProjectFromTemplate(template.id, name);
+  };
+
+  const handleOpenProjectPath = async (
+    path: string,
+    recovery?: { isRecoveryCopy?: boolean; name?: string },
+  ) => {
     try {
       useUIStore.getState().exitSourceMode();
 
-      const projectJson = await platform.loadProject(
-        entry.kind === "unreadable" ? entry.backupPath : entry.path,
-      );
+      const projectJson = await platform.loadProject(path);
       const normalized = validateAndMigrateProjectPayload(projectJson);
-      const isRecoveryCopy = entry.kind === "unreadable";
+      const isRecoveryCopy = recovery?.isRecoveryCopy === true;
       const project = isRecoveryCopy
         ? {
             ...normalized.project,
             id: generateId("project"),
-            name: `${entry.name || normalized.project.name} (Recovered)`,
+            name: `${recovery?.name || normalized.project.name} (Recovered)`,
             createdAt: Date.now(),
             updatedAt: Date.now(),
           }
@@ -469,6 +484,7 @@ const App = () => {
         transitions: normalized.transitions,
         gaps: normalized.gaps,
         markers: normalized.markers,
+        captionTracks: normalized.captionTracks,
         mainVideoTrackId: normalized.mainVideoTrackId,
       });
 
@@ -538,6 +554,34 @@ const App = () => {
         .getState()
         .showToast(
           error instanceof Error ? error.message : "Failed to open project",
+          "error",
+          7000,
+        );
+    }
+  };
+
+  const handleOpenProject = async (entry: RecentProjectEntry) => {
+    await handleOpenProjectPath(
+      entry.kind === "unreadable" ? entry.backupPath : entry.path,
+      entry.kind === "unreadable"
+        ? { isRecoveryCopy: true, name: entry.name }
+        : undefined,
+    );
+  };
+
+  const handleOpenProjectFile = async () => {
+    try {
+      const files = await platform.openFileDialog({
+        multiple: false,
+        filters: [{ name: "Videx Project", extensions: ["videx"] }],
+      });
+      const selected = files?.[0];
+      if (selected) await handleOpenProjectPath(selected.path);
+    } catch (error) {
+      useProjectStore
+        .getState()
+        .showToast(
+          error instanceof Error ? error.message : "Failed to choose a project file",
           "error",
           7000,
         );
@@ -640,9 +684,8 @@ const App = () => {
       await closeProject(); // closeProject handles saving internally
 
       // The close lifecycle stages were just emitted by closeProject. Await
-      // their durable flush before opening the next session so production
-      // session rows cannot lose close telemetry during a rapid project swap.
-      await perfLogService.closeAndUpload();
+      // their durable local flush before opening the next session.
+      await perfLogService.closeSession();
       const nextSessionId = `launch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       await perfLogService.openSession(nextSessionId);
 
@@ -703,7 +746,7 @@ const App = () => {
     const currentProject = useProjectStore.getState().project;
     if (!currentProject) {
       closingWindowRef.current = true;
-      await perfLogService.closeAndUpload();
+      await perfLogService.closeSession();
       await exitApp();
       return;
     }
@@ -723,8 +766,8 @@ const App = () => {
       const { clearSnapshot } =
         await import("@/core/runtime/CrashRecoveryService");
       await clearSnapshot().catch(() => {});
-      // Flush + close the perf-log file and upload as a single session payload.
-      await perfLogService.closeAndUpload();
+      // Flush and close the local perf-log file before exiting.
+      await perfLogService.closeSession();
       await exitApp();
     } catch (err) {
       console.error("[App] Failed to cleanly exit app:", err);
@@ -746,7 +789,7 @@ const App = () => {
       const { clearSnapshot } =
         await import("@/core/runtime/CrashRecoveryService");
       await clearSnapshot().catch(() => {});
-      await perfLogService.closeAndUpload();
+      await perfLogService.closeSession();
       await exitApp();
     } catch (err) {
       console.error("[App] Failed to save and exit:", err);
@@ -769,7 +812,7 @@ const App = () => {
       const { disposeActiveSession } =
         await import("@/core/runtime/ProjectSession");
       await disposeActiveSession().catch(() => {});
-      await perfLogService.closeAndUpload();
+      await perfLogService.closeSession();
       await exitApp();
     } catch (err) {
       console.error("[App] Failed to discard and exit:", err);
@@ -804,7 +847,7 @@ const App = () => {
 
         const { listen } = await import("@tauri-apps/api/event");
         if (disposed) return;
-        unlistenCustomEvent = await listen("clypra://close-requested", () => {
+        unlistenCustomEvent = await listen("videx://close-requested", () => {
           void requestAppClose();
         });
       } catch (error) {
@@ -864,6 +907,8 @@ const App = () => {
             <LaunchScreen
               onProjectCreate={handleCreateProject}
               onProjectOpen={handleOpenProject}
+              onProjectTemplateCreate={handleCreateProjectFromTemplate}
+              onProjectFileOpen={handleOpenProjectFile}
             />
           )}
         </TooltipProvider>

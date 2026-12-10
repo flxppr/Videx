@@ -37,6 +37,9 @@ import { DualRecordService } from "@/services/dualRecordService";
 import { useRecordingStore } from "@/store/recordingStore";
 import { useCameraStore } from "@/store/cameraStore";
 import { CameraRecordingModal } from "@/components/ui/CameraRecordingModal";
+import { ProjectTemplateModal } from "@/components/screens/ProjectTemplateModal";
+import type { ProjectTemplate } from "@/features/templates/projectTemplates";
+import { VidexLogo } from "@/components/brand/VidexLogo";
 
 interface LaunchScreenProps {
   onProjectCreate: (
@@ -46,6 +49,8 @@ interface LaunchScreenProps {
     initialClipPaths?: string[],
   ) => void;
   onProjectOpen: (project: RecentProjectEntry) => void;
+  onProjectTemplateCreate: (template: ProjectTemplate, name: string) => Promise<void> | void;
+  onProjectFileOpen: () => Promise<void> | void;
 }
 
 // const isExternalOrDataUrl = (value: string) => value.startsWith("data:") || value.startsWith("http") || value.startsWith("asset://");
@@ -85,6 +90,8 @@ const getAspectRatioGlow = (ratio: string) =>
 export const LaunchScreen: React.FC<LaunchScreenProps> = ({
   onProjectCreate,
   onProjectOpen,
+  onProjectTemplateCreate,
+  onProjectFileOpen,
 }) => {
   const { recentProjects, setRecentProjects, deleteProject, renameProject } =
     useProjectStore();
@@ -94,6 +101,7 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
   const [renameValue, setRenameValue] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const isMacNativeWindow = isTauri && isMacOSPlatform();
 
   const [isRecordOpen, setIsRecordOpen] = useState(false);
@@ -481,7 +489,7 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
         <span
           className={`text-xs font-semibold text-text-muted/60 shrink-0 ${isMacNativeWindow ? "ml-[76px]" : ""}`}
         >
-          Clypra
+          Videx
         </span>
         <div
           className="min-w-0 flex-1 self-stretch"
@@ -525,15 +533,11 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
             <div className="w-10 h-10 flex items-center justify-center relative">
               <div className="absolute inset-0 bg-accent/25 blur-2xl rounded-full"></div>
               <div className="absolute inset-0 bg-accent/10 blur-md rounded-full"></div>
-              <img
-                src="/clypra.svg"
-                alt="Clypra Logo"
-                className="w-10 h-10 object-contain relative z-10 drop-shadow-[0_0_10px_var(--clypra-interaction-focus)]"
-              />
+              <VidexLogo className="w-10 h-10 relative z-10 drop-shadow-[0_0_10px_var(--clypra-interaction-focus)]" />
             </div>
             <div>
               <h1 className="text-xl font-bold text-text-primary tracking-tight leading-tight">
-                Clypra
+                Videx
               </h1>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-accent/10 border border-accent/20 text-[10px] font-semibold text-accent tracking-wider">
                 VIDEO EDITOR
@@ -671,32 +675,30 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
               </div>
             </button>
 
-            {/* New from Template — coming soon */}
-            <div
-              title="Coming soon"
-              className="group flex flex-col items-start gap-2 p-4 rounded-xl border border-white/5 bg-surface opacity-50 cursor-not-allowed text-left select-none"
+            {/* New from Template */}
+            <button
+              type="button"
+              onClick={() => setIsTemplateModalOpen(true)}
+              className="group flex flex-col items-start gap-2 p-4 rounded-xl border border-white/5 bg-surface hover:bg-surface-raised hover:border-white/10 hover:shadow-lg hover:shadow-black/20 transition-all duration-200 cursor-pointer text-left"
             >
               <div className="w-8 h-8 rounded-lg bg-surface-raised border border-white/8 flex items-center justify-center">
-                <LayoutTemplate className="w-4 h-4 text-text-muted" />
+                <LayoutTemplate className="w-4 h-4 text-accent" />
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <p className="text-sm font-semibold text-text-primary">
+                  <p className="text-sm font-semibold text-text-primary group-hover:text-accent-soft transition-colors">
                     Templates
                   </p>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-raised text-text-muted border border-white/6 uppercase tracking-wide">
-                    Soon
-                  </span>
                 </div>
                 <p className="text-[11px] text-text-muted mt-0.5">
-                  Start from a preset
+                  Start with a local preset
                 </p>
               </div>
-            </div>
+            </button>
 
             {/* Open File */}
             <button
-              onClick={handleStartNewProject}
+              onClick={() => void onProjectFileOpen()}
               className="group flex flex-col items-start gap-2 p-4 rounded-xl border border-white/5 bg-surface hover:bg-surface-raised hover:border-white/10 hover:shadow-lg hover:shadow-black/20 transition-all duration-200 cursor-pointer text-left"
             >
               <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center group-hover:bg-emerald-500/15 transition-colors">
@@ -728,15 +730,6 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
                 </span>
               )}
             </div>
-            {recentProjects.length > 0 && (
-              <button
-                className="text-[11px] font-semibold text-text-muted hover:text-text-primary transition-colors cursor-pointer flex items-center gap-0.5"
-                title="See all projects"
-                onClick={() => {}}
-              >
-                See all <ChevronRight className="w-3 h-3" />
-              </button>
-            )}
           </div>
 
           {recentProjects.length === 0 ? (
@@ -1353,6 +1346,11 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
             filePath,
           ]);
         }}
+      />
+      <ProjectTemplateModal
+        isOpen={isTemplateModalOpen}
+        onClose={() => setIsTemplateModalOpen(false)}
+        onCreate={onProjectTemplateCreate}
       />
     </div>
   );

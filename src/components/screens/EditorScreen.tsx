@@ -7,7 +7,8 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { usePlaybackControls } from "@/hooks/usePlaybackClock";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useGlobalSelectionDeselect } from "@/hooks/useGlobalSelectionDeselect";
-import { useProjectStore } from "@/store/projectStore";
+import { useTimelineStore } from "@/store/timelineStore";
+import { getTimelineContentEnd } from "@/lib/timeline/timelineClip";
 
 interface EditorScreenProps {
   onRequestClose?: () => void;
@@ -17,11 +18,12 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({ onRequestClose }) =>
   useKeyboardShortcuts();
   useGlobalSelectionDeselect();
   const { setDuration } = usePlaybackControls();
-  const projectDuration = useProjectStore((s) => s.project?.duration ?? 0);
+  const clips = useTimelineStore((s) => s.clips);
+  const timelineDuration = getTimelineContentEnd(clips);
 
   useEffect(() => {
-    setDuration(projectDuration);
-  }, [projectDuration, setDuration]);
+    setDuration(timelineDuration);
+  }, [setDuration, timelineDuration]);
 
   // Force page/preview rendering when the editor screen mounts
   useEffect(() => {

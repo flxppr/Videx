@@ -1,5 +1,5 @@
 import type { EvaluatedTextLayer } from "../evaluation/types";
-import { textEffectConfigToScene, type TextEffectConfig, layerToTextEffectConfig, CanvasDevice, defaultConfig as engineDefaultConfig, _buildConfig, renderTextTemplateToCanvas, renderTextEffectToCanvas, resolveTextTemplateArtifact } from "@clypra-studio/engine";
+import { textEffectConfigToScene, type TextEffectConfig, type GradientStop, layerToTextEffectConfig, CanvasDevice, defaultConfig as engineDefaultConfig, _buildConfig, renderTextTemplateToCanvas, renderTextEffectToCanvas, resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import { useEffectsStore } from "../../features/text-effects/store/effectsStore";
 import { invalidateEvaluationCache } from "../evaluation/evaluator";
 import { useTimelineStore } from "../../store/timelineStore";
@@ -31,8 +31,36 @@ function hasVisibleAlpha(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderin
   }
 }
 
-function buildPlainTextEffectConfig(layer: EvaluatedTextLayer, offW: number, offH: number, fontSize: number, scaleX: number, scaleY: number): TextEffectConfig {
+/**
+ * Plain text clips store their lightweight gradient as a comma-separated list
+ * of hex stops for backwards-compatible project persistence. Keep CSS colors
+ * such as rgba(...) solid, and only promote an unambiguous list of hex stops
+ * to the engine's native gradient representation.
+ */
+export function parsePlainTextGradient(
+  color: string | undefined,
+): GradientStop[] | null {
+  if (!color) return null;
+  const stops = color
+    .split(",")
+    .map((stop) => stop.trim())
+    .filter(Boolean);
+  if (
+    stops.length < 2 ||
+    stops.some((stop) => !/^#[0-9a-f]{3,4}(?:[0-9a-f]{2})?$/i.test(stop))
+  ) {
+    return null;
+  }
+
+  return stops.map((stop, index) => ({
+    color: stop,
+    offset: (index / (stops.length - 1)) * 100,
+  }));
+}
+
+export function buildPlainTextEffectConfig(layer: EvaluatedTextLayer, offW: number, offH: number, fontSize: number, scaleX: number, scaleY: number): TextEffectConfig {
   const plainConfig = layerToTextEffectConfig(layer);
+  const gradientStops = parsePlainTextGradient(layer.color);
   const hasExplicitWidthConstraint =
     typeof layer.maxWidth === "number" &&
     Number.isFinite(layer.maxWidth) &&
@@ -51,6 +79,10 @@ function buildPlainTextEffectConfig(layer: EvaluatedTextLayer, offW: number, off
     panelRadius: layer.background ? layer.background.borderRadius * scaleY : plainConfig.panelRadius * scaleY,
     panelPaddingX: layer.background ? layer.background.padding * scaleX : plainConfig.panelPaddingX * scaleX,
     panelPaddingY: layer.background ? layer.background.padding * scaleY : plainConfig.panelPaddingY * scaleY,
+    fillType: gradientStops ? "linear" : "solid",
+    fillColor: gradientStops?.[0]?.color ?? layer.color ?? plainConfig.fillColor,
+    fillGradientAngle: gradientStops ? 90 : plainConfig.fillGradientAngle,
+    fillGradientStops: gradientStops ?? plainConfig.fillGradientStops,
     // Normal title text is point text: only authored newlines create lines.
     // Captions and explicitly constrained text retain automatic wrapping.
     wrapText: layer.textRole === "caption" || hasExplicitWidthConstraint,
@@ -163,7 +195,7 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
         await useTemplateStore.getState().loadTemplates();
         templates = useTemplateStore.getState().templates;
       } catch (e) {
-        console.error("[Clypra:Rasterizer] Failed to load templates index:", e);
+        console.error("[Videx:Rasterizer] Failed to load templates index:", e);
       }
     }
     const rawTemplate = templates.find((t) => t.id === layer.templateId);
@@ -195,7 +227,7 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
         const { useTimelineStore } = await import("@/store/timelineStore");
         useTimelineStore.getState().incrementEpoch();
       } catch (err) {
-        console.error(`[Clypra:Rasterizer] Failed to lazy-load template data for template ${rawTemplate.id}:`, err);
+        console.error(`[Videx:Rasterizer] Failed to lazy-load template data for template ${rawTemplate.id}:`, err);
       }
     }
 
