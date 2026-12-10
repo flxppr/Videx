@@ -6,6 +6,7 @@ export interface ErrorBoundaryProps {
   fallback?: React.ReactNode | ((props: { error: Error | null; reset: () => void }) => React.ReactNode);
   name?: string;
   onReset?: () => void;
+  onError?: (error: Error, errorInfo: React.ErrorInfo) => void;
   compact?: boolean;
 }
 
@@ -32,8 +33,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     const label = this.props.name ? `[ErrorBoundary: ${this.props.name}]` : "[ErrorBoundary]";
     console.error(`${label} Caught unhandled error:`, error, errorInfo);
+    try {
+      this.props.onError?.(error, errorInfo);
+    } catch (diagnosticError) {
+      console.error(`${label} Diagnostic logging failed:`, diagnosticError);
+    }
 
-    // Forward to crash telemetry pipeline. Import lazily to avoid circular
+    // Record a local diagnostic. Import lazily to avoid circular
     // dependencies during module initialisation.
     import("@/core/telemetry").then(({ crashReporter }) => {
       void crashReporter.reportCrash({
@@ -43,7 +49,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         componentStack: errorInfo.componentStack ?? undefined,
       });
     }).catch(() => {
-      // Telemetry must never cascade into the error boundary itself.
+      // Diagnostic recording must never cascade into the error boundary itself.
     });
   }
 
@@ -121,4 +127,3 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return this.props.children;
   }
 }
-

@@ -2,11 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   CrashReportingService,
   scrubPII,
-  type CrashEnvelope,
 } from "../CrashReportingService";
 import { lifecycleMonitor } from "@/core/monitoring/LifecycleMonitor";
 
-describe("CrashReportingService & Telemetry Pipeline", () => {
+describe("CrashReportingService local diagnostics", () => {
   let service: CrashReportingService;
 
   beforeEach(() => {
@@ -16,10 +15,10 @@ describe("CrashReportingService & Telemetry Pipeline", () => {
 
   describe("PII and Secret Redaction (scrubPII)", () => {
     it("redacts Windows user directory paths", () => {
-      const input = "Error in C:\\Users\\JohnDoe\\AppData\\Local\\Clypra\\logs\\app.log";
+      const input = "Error in C:\\Users\\JohnDoe\\AppData\\Local\\Videx\\logs\\app.log";
       const scrubbed = scrubPII(input);
       expect(scrubbed).not.toContain("JohnDoe");
-      expect(scrubbed).toContain("C:\\Users\\[REDACTED]\\AppData\\Local\\Clypra\\logs\\app.log");
+      expect(scrubbed).toContain("C:\\Users\\[REDACTED]\\AppData\\Local\\Videx\\logs\\app.log");
     });
 
     it("redacts macOS user directory paths", () => {
@@ -46,7 +45,7 @@ describe("CrashReportingService & Telemetry Pipeline", () => {
   });
 
   describe("Crash Envelope Creation", () => {
-    it("creates a standardized envelope with system specs, breadcrumbs, and sanitized error", () => {
+    it("creates a standardized local envelope with system specs, breadcrumbs, and sanitized error", () => {
       lifecycleMonitor.record("APP_STARTUP");
       lifecycleMonitor.record("PROJECT_LOAD_START", { projectId: "proj-1" });
 
@@ -59,7 +58,7 @@ describe("CrashReportingService & Telemetry Pipeline", () => {
       });
 
       expect(envelope.schemaVersion).toBe(1);
-      expect(envelope.id).toMatch(/^crash-/);
+      expect(envelope.id).toMatch(/^local-diagnostic-/);
       expect(envelope.crashType).toBe("WEBGL_LOST");
       expect(envelope.subsystem).toBe("Preview Engine");
       expect(envelope.error.name).toBe("Error");
@@ -72,33 +71,26 @@ describe("CrashReportingService & Telemetry Pipeline", () => {
     });
   });
 
-  describe("Telemetry Transmission & Deduplication", () => {
-    it("sends envelope via fetch to configured endpoint", async () => {
-      const fetchMock = vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-      });
+  describe("Local diagnostics and deduplication", () => {
+    it("records locally and never sends an envelope over the network", async () => {
+      const fetchMock = vi.fn();
       globalThis.fetch = fetchMock;
+      service.setTelemetryEnabled(true);
+      service.setEndpointOverride("https://example.invalid/ignored");
 
       const envelope = await service.reportCrash({
         crashType: "JS_UNCAUGHT",
         error: "Uncaught ReferenceError: window is not defined",
       });
 
-      expect(envelope).not.toBeNull();
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      const [url, options] = fetchMock.mock.calls[0];
-      expect(url).toContain("/telemetry/crashes");
-      expect(options.method).toBe("POST");
-      const body: CrashEnvelope = JSON.parse(options.body);
-      expect(body.crashType).toBe("JS_UNCAUGHT");
+      expect(envelope).toBeDefined();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(service.getRecentDiagnostics()).toContain(envelope);
+      expect(service.isTelemetryEnabled()).toBe(true);
     });
 
     it("deduplicates identical errors occurring within deduplication window", async () => {
-      const fetchMock = vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-      });
+      const fetchMock = vi.fn();
       globalThis.fetch = fetchMock;
 
       await service.reportCrash({
@@ -112,21 +104,26 @@ describe("CrashReportingService & Telemetry Pipeline", () => {
         error: "Repeated error message",
       });
 
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(service.getRecentDiagnostics()).toHaveLength(1);
     });
 
-    it("respects telemetry toggle when disabled", async () => {
+    it("keeps local diagnostics available when the legacy toggle is disabled", async () => {
       const fetchMock = vi.fn();
       globalThis.fetch = fetchMock;
 
       service.setTelemetryEnabled(false);
       const result = await service.reportCrash({
         crashType: "SUBSYSTEM_ERROR",
-        error: "Should not report",
+        error: "Should remain local",
       });
 
-      expect(result).toBeNull();
+      expect(result).toBeDefined();
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("does not expose a remote upload queue", async () => {
+      await expect(service.flushOfflineQueue()).resolves.toBe(0);
     });
   });
 });

@@ -12,6 +12,7 @@ import type {
 } from "@clypra-studio/types";
 import { segmentBodyMask } from "../segmentation/bodySegmentationWorkerClient";
 import type { BodySegmentationOptions } from "../segmentation/types";
+import { getBodySegmentationConfig } from "../segmentation/segmentationConfig";
 import { joinHybridSubjectCapture, type SubjectCaptureState } from "./hybridJoinCoordinator";
 import { interpolateSkeletalPose } from "./cadenceDecimator";
 import type { PoseLandmarkerRequest, PoseLandmarkerResponse } from "./pose.worker";
@@ -118,12 +119,15 @@ export async function detectPoseLandmarks(
     const imageData = ctx.getImageData(0, 0, segW, segH);
 
     const id = poseRequestId++;
+    const segmentationConfig = await getBodySegmentationConfig();
     const payload: PoseLandmarkerRequest = {
       requestId: id,
       clipId,
       timestampUs,
       imageData,
-      wasmBaseUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm",
+      modelUrl: segmentationConfig.modelUrl || undefined,
+      runtimeScriptUrl: segmentationConfig.runtimeScriptUrl || undefined,
+      wasmBaseUrl: segmentationConfig.wasmBaseUrl || undefined,
     };
 
     return await new Promise<SkeletalPoseData | null>((resolve) => {

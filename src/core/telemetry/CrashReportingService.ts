@@ -1,12 +1,13 @@
 /**
- * Clypra Enterprise Crash Reporting & Telemetry Service
+ * Local-only crash and runtime diagnostic recorder.
  *
- * Captures, formats, sanitizes (PII scrubbing), spools (offline IndexedDB),
- * and transmits structured crash envelopes to the Clypra Telemetry API.
+ * Diagnostics are sanitized and retained in memory for the current session.
+ * They are intentionally never uploaded, queued for upload, or persisted to
+ * an external service. The public compatibility methods remain so existing
+ * error boundaries can continue to use the same local diagnostic API.
  */
 
 import { generateId } from "@/lib/utils/id";
-import { getApiBaseUrl, getApiHeaders } from "@/lib/api/apiUtils";
 import { lifecycleMonitor, type LifecycleEvent } from "@/core/monitoring/LifecycleMonitor";
 
 export type CrashType =
@@ -59,19 +60,14 @@ export interface CrashEnvelope {
   breadcrumbs: readonly LifecycleEvent[];
 }
 
-// ─── PII Scrubber ─────────────────────────────────────────────────────────────
-
 const USER_PATH_REGEXES = [
-  // Windows: C:\Users\Username\... -> C:\Users\[REDACTED]\...
   /([A-Za-z]:\\Users\\[^\\]+)/gi,
-  // macOS: /Users/Username/... -> /Users/[REDACTED]/...
   /(\/Users\/[^\/]+)/gi,
-  // Linux: /home/Username/... -> /home/[REDACTED]/...
   /(\/home\/[^\/]+)/gi,
 ];
 
 const SECRET_PATTERNS = [
-  /((?:api[_-]?key|bearer|token|auth|password|secret)[=:\s]+)([A-Za-z0-9_\-\.]{8,})/gi,
+  /((?:api[_-]?key|bearer|token|auth|password|secret)[=:\s]+)([A-Za-z0-9_\-.]{8,})/gi,
 ];
 
 export function scrubPII(text: string): string {
@@ -96,132 +92,33 @@ export function scrubPII(text: string): string {
   return result;
 }
 
-// ─── Offline Queue via IndexedDB ──────────────────────────────────────────────
-
-const DB_NAME = "clypra_telemetry";
-const DB_VERSION = 1;
-const STORE_NAME = "crash_spool";
-
-function openTelemetryDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("IndexedDB unavailable"));
-      return;
-    }
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
-      }
-    };
-    request.onsuccess = (event) => resolve((event.target as IDBOpenDBRequest).result);
-    request.onerror = (event) => reject((event.target as IDBOpenDBRequest).error);
-  });
-}
-
-async function enqueueOfflineCrash(envelope: CrashEnvelope): Promise<void> {
-  try {
-    const db = await openTelemetryDb();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
-    store.put(envelope);
-    await new Promise<void>((res, rej) => {
-      tx.oncomplete = () => {
-        db.close();
-        res();
-      };
-      tx.onerror = () => {
-        db.close();
-        rej(tx.error);
-      };
-    });
-  } catch (err) {
-    console.warn("[CrashReporter] Failed to queue crash offline:", err);
-  }
-}
-
-async function dequeueOfflineCrashes(): Promise<CrashEnvelope[]> {
-  try {
-    const db = await openTelemetryDb();
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.getAll();
-    const envelopes = await new Promise<CrashEnvelope[]>((res, rej) => {
-      request.onsuccess = () => res(request.result || []);
-      request.onerror = () => rej(request.error);
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => {
-        db.close();
-        rej(tx.error);
-      };
-    });
-    return envelopes;
-  } catch {
-    return [];
-  }
-}
-
-async function removeOfflineCrash(id: string): Promise<void> {
-  try {
-    const db = await openTelemetryDb();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
-    store.delete(id);
-    await new Promise<void>((res, rej) => {
-      tx.oncomplete = () => {
-        db.close();
-        res();
-      };
-      tx.onerror = () => {
-        db.close();
-        rej(tx.error);
-      };
-    });
-  } catch {
-    // Non-critical
-  }
-}
-
-// ─── Crash Reporting Engine ───────────────────────────────────────────────────
-
 const APP_START_TIME = Date.now();
-const MAX_RATE_LIMIT_PER_MINUTE = 10;
-const DEDUPLICATION_WINDOW_MS = 10000;
+const DEDUPLICATION_WINDOW_MS = 10_000;
+const MAX_RECENT_DIAGNOSTICS = 50;
 
 export class CrashReportingService {
-  private _reportTimestamps: number[] = [];
-  private _recentErrorHashes: Map<string, number> = new Map();
-  private _telemetryEnabled = true;
-  private _endpointOverride: string | null = null;
+  private readonly recentDiagnostics: CrashEnvelope[] = [];
+  private readonly recentErrorHashes = new Map<string, number>();
 
-  constructor() {
-    this.initNetworkSync();
-  }
-
-  public setTelemetryEnabled(enabled: boolean): void {
-    this._telemetryEnabled = enabled;
+  /** Local diagnostics are always available; this does not enable networking. */
+  public setTelemetryEnabled(_enabled: boolean): void {
+    // Kept for source compatibility with older callers. There is no remote
+    // telemetry toggle because this service has no remote transport.
   }
 
   public isTelemetryEnabled(): boolean {
-    return this._telemetryEnabled;
+    return true;
   }
 
-  public setEndpointOverride(endpoint: string | null): void {
-    this._endpointOverride = endpoint;
+  /** Kept for source compatibility; endpoints are never used or stored. */
+  public setEndpointOverride(_endpoint: string | null): void {
+    // Intentionally ignored: crash diagnostics never leave the device.
   }
 
-  private initNetworkSync(): void {
-    if (typeof window !== "undefined") {
-      window.addEventListener("online", () => {
-        void this.flushOfflineQueue();
-      });
-    }
+  public getRecentDiagnostics(): readonly CrashEnvelope[] {
+    return this.recentDiagnostics;
   }
 
-  /**
-   * Builds system diagnostic metadata.
-   */
   public getSystemInfo(): SystemInfo {
     if (typeof window === "undefined") {
       return {
@@ -244,7 +141,7 @@ export class CrashReportingService {
         }
       }
     } catch {
-      // Ignore webgl probe failure
+      // A local GPU probe is best-effort and must not affect error handling.
     }
 
     let memory: SystemInfo["memory"] | undefined;
@@ -258,25 +155,25 @@ export class CrashReportingService {
     }
 
     const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-    const osName = ua.includes("Windows") ? "windows"
-      : ua.includes("Mac") ? "macos"
-      : ua.includes("Linux") ? "linux"
-      : "web";
+    const osName = ua.includes("Windows")
+      ? "windows"
+      : ua.includes("Mac")
+        ? "macos"
+        : ua.includes("Linux")
+          ? "linux"
+          : "web";
 
     return {
       os: osName,
       userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
-      screenResolution: typeof window !== "undefined" ? `${window.screen?.width || 0}x${window.screen?.height || 0}` : "0x0",
-      devicePixelRatio: typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1,
+      screenResolution: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
+      devicePixelRatio: window.devicePixelRatio || 1,
       language: typeof navigator !== "undefined" ? navigator.language : "en",
       gpuRenderer,
       memory,
     };
   }
 
-  /**
-   * Formats a raw error and payload into a standardized sanitized crash envelope.
-   */
   public createEnvelope(params: {
     crashType: CrashType;
     error: Error | string | { name?: string; message: string; stack?: string; code?: string };
@@ -286,33 +183,31 @@ export class CrashReportingService {
   }): CrashEnvelope {
     const errorObj =
       typeof params.error === "string"
-        ? { name: "Error", message: params.error, stack: undefined }
+        ? { name: "Error", message: params.error, stack: undefined, code: undefined }
         : params.error instanceof Error
-        ? { name: params.error.name, message: params.error.message, stack: params.error.stack }
-        : {
-            name: params.error.name || "Error",
-            message: params.error.message,
-            stack: params.error.stack,
-            code: params.error.code,
-          };
-
-    const sanitizedError: CrashErrorPayload = {
-      name: scrubPII(errorObj.name),
-      message: scrubPII(errorObj.message),
-      stack: errorObj.stack ? scrubPII(errorObj.stack) : undefined,
-      componentStack: params.componentStack ? scrubPII(params.componentStack) : undefined,
-      code: (errorObj as any).code,
-    };
+          ? { name: params.error.name, message: params.error.message, stack: params.error.stack, code: undefined }
+          : {
+              name: params.error.name || "Error",
+              message: params.error.message,
+              stack: params.error.stack,
+              code: params.error.code,
+            };
 
     const now = Date.now();
     return {
       schemaVersion: 1,
-      id: generateId("crash"),
+      id: generateId("local-diagnostic"),
       timestamp: new Date(now).toISOString(),
       timestampEpochMs: now,
       crashType: params.crashType,
       subsystem: params.subsystem,
-      error: sanitizedError,
+      error: {
+        name: scrubPII(errorObj.name),
+        message: scrubPII(errorObj.message),
+        stack: errorObj.stack ? scrubPII(errorObj.stack) : undefined,
+        componentStack: params.componentStack ? scrubPII(params.componentStack) : undefined,
+        code: errorObj.code,
+      },
       system: this.getSystemInfo(),
       app: {
         version: "1.4.5",
@@ -324,94 +219,34 @@ export class CrashReportingService {
     };
   }
 
-  /**
-   * Capture and transmit a crash report.
-   */
+  /** Record a sanitized diagnostic locally. No network or persistent spool is used. */
   public async reportCrash(params: {
     crashType: CrashType;
     error: Error | string | { name?: string; message: string; stack?: string; code?: string };
     subsystem?: string;
     componentStack?: string;
     activeProjectId?: string;
-  }): Promise<CrashEnvelope | null> {
-    if (!this._telemetryEnabled) {
-      return null;
-    }
-
+  }): Promise<CrashEnvelope> {
     const envelope = this.createEnvelope(params);
-
-    // Deduplication check
     const dedupKey = `${envelope.crashType}:${envelope.error.message}:${envelope.subsystem || ""}`;
-    const lastSeen = this._recentErrorHashes.get(dedupKey);
     const now = Date.now();
+    const lastSeen = this.recentErrorHashes.get(dedupKey);
     if (lastSeen && now - lastSeen < DEDUPLICATION_WINDOW_MS) {
-      return envelope; // Deduplicated
-    }
-    this._recentErrorHashes.set(dedupKey, now);
-
-    // Rate limit check
-    this._reportTimestamps = this._reportTimestamps.filter((t) => now - t < 60000);
-    if (this._reportTimestamps.length >= MAX_RATE_LIMIT_PER_MINUTE) {
-      console.warn("[CrashReporter] Rate limit exceeded, queuing report offline");
-      await enqueueOfflineCrash(envelope);
       return envelope;
     }
-    this._reportTimestamps.push(now);
 
-    // Send to API
-    const success = await this.sendEnvelope(envelope);
-    if (!success) {
-      await enqueueOfflineCrash(envelope);
+    this.recentErrorHashes.set(dedupKey, now);
+    this.recentDiagnostics.push(envelope);
+    if (this.recentDiagnostics.length > MAX_RECENT_DIAGNOSTICS) {
+      this.recentDiagnostics.splice(0, this.recentDiagnostics.length - MAX_RECENT_DIAGNOSTICS);
     }
-
+    console.error("[Videx local diagnostic]", envelope);
     return envelope;
   }
 
-  /**
-   * Transmits envelope to the telemetry backend.
-   */
-  private async sendEnvelope(envelope: CrashEnvelope): Promise<boolean> {
-    const endpoint =
-      this._endpointOverride ||
-      import.meta.env.VITE_CLYPRA_CRASH_REPORT_URL ||
-      `${getApiBaseUrl()}/telemetry/crashes`;
-
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: getApiHeaders(),
-        body: JSON.stringify(envelope),
-      });
-
-      if (!response.ok && response.status !== 404) {
-        return false;
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Flushes offline queued crash reports to the backend.
-   */
+  /** Compatibility method: there is no remote queue to flush. */
   public async flushOfflineQueue(): Promise<number> {
-    if (!this._telemetryEnabled || (typeof navigator !== "undefined" && !navigator.onLine)) {
-      return 0;
-    }
-
-    const pending = await dequeueOfflineCrashes();
-    let sentCount = 0;
-
-    for (const envelope of pending) {
-      const sent = await this.sendEnvelope(envelope);
-      if (sent) {
-        await removeOfflineCrash(envelope.id);
-        sentCount++;
-      }
-    }
-
-    return sentCount;
+    return 0;
   }
 }
 

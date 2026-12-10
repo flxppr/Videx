@@ -9,7 +9,7 @@ describe("PerfLogService Phase 5 Session Telemetry Integration", () => {
   it("exports a singleton instance with session lifecycle methods", () => {
     expect(perfLogService).toBeDefined();
     expect(typeof perfLogService.openSession).toBe("function");
-    expect(typeof perfLogService.closeAndUpload).toBe("function");
+    expect(typeof perfLogService.closeSession).toBe("function");
     expect(typeof perfLogService.enqueue).toBe("function");
   });
 

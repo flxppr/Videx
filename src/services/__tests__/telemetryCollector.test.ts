@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { telemetryCollector } from "../telemetryCollector";
 
-describe("Production Telemetry Collector in Clypra Desktop", () => {
+describe("Production Telemetry Collector in Videx Desktop", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     telemetryCollector.clearQueue();
@@ -171,7 +171,7 @@ describe("Production Telemetry Collector in Clypra Desktop", () => {
     expect(events[0].workload.cancelledFrames).toBe(60);
     enqueueSpy.mockRestore();
 });
-  it("records a hardware fallback event and enqueues it for session-file upload", () => {
+  it("records a hardware fallback event in the local session diagnostics", () => {
     // recordFallbackEvent enqueues the event then immediately calls flush(),
     // which drains this.queue to 0 (the event was already forwarded to
     // perfLogService.enqueue() inside enqueueEvent before the drain).

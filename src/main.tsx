@@ -50,12 +50,12 @@ import { primeAppVersion } from "@/lib/app/appVersion";
 initSettings();
 
 // Prime the app-version cache as early as possible so all services that read
-// it synchronously (telemetryCollector, perfLogService) see a real value.
+// it synchronously (local diagnostics and perfLogService) see a real value.
 void primeAppVersion();
 
 // ── Global crash interceptors ─────────────────────────────────────────────────
 // Intercept all uncaught JS errors and unhandled promise rejections so they
-// are captured in the crash telemetry pipeline before reaching users as blank
+// are captured in the local diagnostic recorder before reaching users as blank
 // screens. These handlers are intentionally non-throwing.
 
 window.addEventListener(
@@ -97,7 +97,7 @@ window.addEventListener(
   (event: Event) => {
     event.preventDefault(); // Keep the page alive
     console.warn(
-      "[Clypra] WebGL context lost — GPU reset or driver TDR detected.",
+      "[Videx] WebGL context lost — GPU reset or driver TDR detected.",
     );
     void crashReporter.reportCrash({
       crashType: "WEBGL_LOST",
@@ -117,9 +117,8 @@ window.addEventListener(
 // Best-effort: when the window is hidden (task switch, OS sleep, backgrounded
 // web view) flush the in-memory queue to disk so data is not lost if the
 // process is killed by the OS.
-// We do NOT close+upload here because the user may come back — the session
-// stays open so the proper close path (App.tsx requestAppClose) can upload
-// the complete file. closeAndUpload() is only called from App.tsx exit paths.
+// We do not close the session here because the user may come back. The proper
+// close path in App.tsx closes the complete local diagnostics file on exit.
 document.addEventListener(
   "visibilitychange",
   () => {

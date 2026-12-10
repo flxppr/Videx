@@ -23,12 +23,12 @@ export function clearNativeDiagnostics(): void {
 /**
  * Installs the native error bridge.
  * - Logs native errors to the in-memory ring buffer.
- * - Forwards error-level diagnostics to the crash reporting pipeline.
- * - DevTools can inspect `window.__CLYPRA_NATIVE_DIAGNOSTICS__` when needed.
+ * - Records error-level diagnostics in the local crash diagnostic recorder.
+ * - DevTools can inspect `window.__VIDEX_NATIVE_DIAGNOSTICS__` when needed.
  */
 export async function installNativeDiagnostics(): Promise<() => void> {
   const unlisten = await listen<NativeDiagnostic>(
-    "clypra://native-diagnostic",
+    "videx://native-diagnostic",
     (event) => {
       diagnostics.push(event.payload);
       if (diagnostics.length > MAX_DIAGNOSTICS) diagnostics.shift();
@@ -36,7 +36,7 @@ export async function installNativeDiagnostics(): Promise<() => void> {
       if (event.payload.level === "error") {
         console.error(`[native-diagnostic] ${event.payload.source}: ${event.payload.code} - ${event.payload.message}`, event.payload);
 
-        // Forward error-level native diagnostics to crash telemetry pipeline.
+        // Record error-level native diagnostics locally.
         void crashReporter.reportCrash({
           crashType: "GPU_INIT_FAILURE",
           error: {
@@ -54,11 +54,11 @@ export async function installNativeDiagnostics(): Promise<() => void> {
 
   if (import.meta.env.DEV && typeof window !== "undefined") {
     (window as Window & {
-      __CLYPRA_NATIVE_DIAGNOSTICS__?: {
+      __VIDEX_NATIVE_DIAGNOSTICS__?: {
         getRecent: () => NativeDiagnostic[];
         clear: () => void;
       };
-    }).__CLYPRA_NATIVE_DIAGNOSTICS__ = {
+    }).__VIDEX_NATIVE_DIAGNOSTICS__ = {
       getRecent: getNativeDiagnostics,
       clear: clearNativeDiagnostics,
     };

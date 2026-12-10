@@ -1,15 +1,13 @@
 /**
- * Production Telemetry Collector for Clypra Desktop & Mobile Editor.
+ * Production Telemetry Collector for Videx Desktop & Mobile Editor.
  *
  * Responsibilities:
  * - Collects real-time runtime frame render timings, seek latencies, and fallback events.
  * - Samples adaptively (100% on dropped frames/anomalies, 1% on smooth frames) to keep overhead near 0%.
- * - Routes all events to perfLogService for file-based accumulation. The completed session file
- *   is uploaded as a single payload at session close instead of hundreds of per-rollup API calls.
+ * - Routes all events to perfLogService for local file-based accumulation.
  * - Strict Zero PII: Zero video frames, media assets, project titles, or user identities are ever collected.
  */
 
-import { getApiBaseUrl, getApiHeaders } from "@/lib/api/apiUtils";
 import { perfLogService, type PerfLogKind } from "@/services/perfLogService";
 import { getAppVersionSync } from "@/lib/app/appVersion";
 import type { WorkerPerfRollup } from "@/core/monitoring/WorkerPerfCollector";
@@ -618,11 +616,6 @@ export interface TelemetryTextInteractionInput {
   layoutHeight?: number;
 }
 
-// @deprecated DEFAULT_API_INGEST_URL — the batch ingest endpoint has been
-// replaced by the single-file session upload (POST /telemetry/ingest/session).
-// This constant is retained only as a tombstone comment; it is no longer used.
-// delete this constant when /telemetry/ingest/batch is removed from the API.
-// const DEFAULT_API_INGEST_URL = `${getApiBaseUrl()}/performance/telemetry/ingest/batch`;
 const MAX_QUEUE_SIZE = 100;
 // @deprecated MAX_OFFLINE_BATCHES — offline localStorage queue is no longer
 // used. Batches are accumulated locally in the NDJSON session file instead.
@@ -670,12 +663,7 @@ function resolvePerfLogKind(event: TelemetryEvent): PerfLogKind {
 }
 
 export interface TelemetryTransportStatus {
-  /**
-   * @deprecated The batch ingest endpoint has been replaced by the session
-   * file upload. This field is retained for the `__CLYPRA_PERF_TELEMETRY__`
-   * debug inspector so existing tooling does not break, but will always read
-   * "session-file" to signal the new routing.
-   */
+  /** Local diagnostics status; retained as a compatibility shape for tooling. */
   endpoint: string;
   pendingEvents: number;
   lastBatchId: string | null;
@@ -1326,7 +1314,7 @@ class TelemetryCollector {
   };
   private lastScrubInteractionMs: number = 0;
   private transportStatus: TelemetryTransportStatus = {
-    // Batch endpoint is gone — all data flows through perfLogService session file.
+    // Runtime diagnostics flow through the local perfLogService session file.
     endpoint: "session-file",
     pendingEvents: 0,
     lastBatchId: null,
@@ -1353,17 +1341,16 @@ class TelemetryCollector {
       // "online" listener removed — offline localStorage queue is no longer
       // used. Session data is accumulated in the NDJSON file by perfLogService.
 
-      // Pull-based inspection is available in every environment for the
-      // current performance qualification period. It exposes transport state
-      // without reintroducing console logging into the render loop.
+      // Pull-based inspection exposes local diagnostic state without adding
+      // console logging to the render loop.
       (
         window as Window & {
-          __CLYPRA_PERF_TELEMETRY__?: {
+          __VIDEX_LOCAL_DIAGNOSTICS__?: {
             getStatus: () => TelemetryTransportStatus;
             flush: () => Promise<boolean>;
           };
         }
-      ).__CLYPRA_PERF_TELEMETRY__ = {
+      ).__VIDEX_LOCAL_DIAGNOSTICS__ = {
         getStatus: () => this.getTransportStatus(),
         flush: () => {
           this.flushRollupIfPending();
@@ -2413,8 +2400,7 @@ class TelemetryCollector {
   }
 
   /**
-   * Records one completed user interaction as a bounded text event. Pointer
-   * movement stays local; only the completed burst is sent to the API.
+   * Records one completed user interaction as a bounded local diagnostic event.
    */
   public recordTextInteraction(input: TelemetryTextInteractionInput): void {
     if (!this.isEnabled || input.durationUs < 0) return;
@@ -2998,8 +2984,7 @@ class TelemetryCollector {
     this.queue.push(event);
 
     // Route every event to the file-based session log.
-    // perfLogService batches and writes to disk; the completed file is uploaded
-    // as a single request at session close instead of per-rollup API calls.
+    // perfLogService batches and writes to the local file-based session log.
     perfLogService.enqueue({
       kind: resolvePerfLogKind(event),
       sessionId: event.sessionId ?? perfLogService.getSessionId() ?? "unknown",
@@ -3024,7 +3009,7 @@ class TelemetryCollector {
   }
 
   /**
-   * Flushes queued telemetry events asynchronously via non-blocking batch POST.
+   * Flushes queued telemetry events asynchronously into the local session file.
    */
   public flush(): Promise<boolean> {
     if (this.flushInFlight) return this.flushInFlight;
@@ -3039,43 +3024,9 @@ class TelemetryCollector {
 
   private async flushQueued(): Promise<boolean> {
     // All events are forwarded to perfLogService.enqueue() inside enqueueEvent().
-    // The completed session file is uploaded as a single request at session close
-    // via perfLogService.closeAndUpload(), keeping the remote DB at one row per
-    // session instead of one row per rollup window.
     // The queue is cleared here to stay within the MAX_QUEUE_SIZE memory bound.
     this.queue = [];
     return true;
-  }
-
-  /**
-   * @deprecated MARKED FOR DELETION
-   * saveToOfflineStorage, drainOfflineQueue, and clearOfflineQueue are all
-   * dead code. The localStorage offline batch queue was the companion to the
-   * now-removed /telemetry/ingest/batch endpoint. Session data is accumulated
-   * in the NDJSON file by perfLogService and uploaded once at session close.
-   * Remove these three methods when the batch path is fully cleaned up.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  private saveToOfflineStorage(_batch: {
-    batchId: string;
-    sentAtMs: number;
-    events: TelemetryEvent[];
-  }): void {
-    // no-op — offline queue removed
-  }
-
-  private async drainOfflineQueue(): Promise<void> {
-    // no-op — offline queue removed
-  }
-
-  private clearOfflineQueue(): void {
-    // no-op — offline queue removed; kept to avoid breaking any call sites
-    // that haven't been updated yet.
-    try {
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem("clypra:telemetry:offline_queue");
-      }
-    } catch {}
   }
 
   public dispose(): void {

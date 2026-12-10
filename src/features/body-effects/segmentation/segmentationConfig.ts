@@ -4,10 +4,13 @@ import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
 const API_BASE = getApiBaseUrl();
 
 const DEFAULT_CONFIG: BodySegmentationRuntimeConfig = {
-  runtime: "mediapipe",
-  modelUrl: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
-  runtimeScriptUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs",
-  wasmBaseUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm",
+  // Heuristic segmentation is deterministic and fully local. The MediaPipe
+  // runtime remains available when a user explicitly configures local model
+  // assets or an optional Videx catalog endpoint.
+  runtime: "heuristic",
+  modelUrl: "",
+  runtimeScriptUrl: "",
+  wasmBaseUrl: "",
   minConfidence: 0.5,
   requestTimeoutMs: 8000,
   cacheMaxEntries: 128,
@@ -24,17 +27,19 @@ function normalizeRuntime(value: unknown): BodySegmentationRuntime | null {
 }
 
 function envOverrides(): Partial<BodySegmentationRuntimeConfig> {
-  const runtime = normalizeRuntime(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME"));
+  const runtime = normalizeRuntime(getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_RUNTIME"));
 
   return {
     ...(runtime ? { runtime } : {}),
-    ...(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_MODEL_URL") ? { modelUrl: getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_MODEL_URL") } : {}),
-    ...(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL") ? { runtimeScriptUrl: getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL") } : {}),
-    ...(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_WASM_BASE_URL") ? { wasmBaseUrl: getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_WASM_BASE_URL") } : {}),
+    ...(getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_MODEL_URL") ? { modelUrl: getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_MODEL_URL") } : {}),
+    ...(getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL") ? { runtimeScriptUrl: getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL") } : {}),
+    ...(getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_WASM_BASE_URL") ? { wasmBaseUrl: getEnvValue("VITE_VIDEX_BODY_SEGMENTATION_WASM_BASE_URL") } : {}),
   };
 }
 
 async function fetchRemoteConfig(): Promise<BodySegmentationRuntimeConfig> {
+  if (!API_BASE) return DEFAULT_CONFIG;
+
   const response = await fetch(`${API_BASE}/body-effects/segmentation-config`, {
     cache: "reload",
     headers: getApiHeaders(),
@@ -45,7 +50,7 @@ async function fetchRemoteConfig(): Promise<BodySegmentationRuntimeConfig> {
   }
 
   const config = (await response.json()) as Partial<BodySegmentationRuntimeConfig>;
-  const runtime = normalizeRuntime(config.runtime) || "mediapipe";
+  const runtime = normalizeRuntime(config.runtime) || DEFAULT_CONFIG.runtime;
 
   return {
     runtime,
@@ -62,7 +67,7 @@ export async function getBodySegmentationConfig(): Promise<BodySegmentationRunti
   if (!configPromise) {
     configPromise = fetchRemoteConfig()
       .catch((error) => {
-        console.warn("[BodySegmentation] Falling back to default MediaPipe runtime config:", error);
+        console.warn("[BodySegmentation] Falling back to local heuristic runtime config:", error);
         return DEFAULT_CONFIG;
       })
       .then((remoteConfig) => ({

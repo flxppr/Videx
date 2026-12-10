@@ -1,22 +1,21 @@
 /**
- * Session-scoped performance log service for Clypra Studio.
+ * Session-scoped performance log service for Videx.
  *
  * Responsibilities:
  * ─────────────────
  * 1. Opens one NDJSON log file per editor session via the Rust `open_perf_log_session` command.
  * 2. Accepts batched `PerfLogEntry` objects from telemetryCollector and appends them to the file
  *    through `append_perf_log_entries` — non-blocking, batched every FLUSH_INTERVAL_MS.
- * 3. Subscribes to the Tauri `clypra://native-diagnostic` event and logs every native diagnostic.
+ * 3. Subscribes to the Tauri `videx://native-diagnostic` event and logs every native diagnostic.
  * 4. Polls `get_sync_metrics_snapshot` on the same cadence and appends the native A/V metrics.
  * 5. On session close (app window close-requested or visibility hidden) flushes the remaining
- *    queue, closes the file, and uploads the completed single-file payload to the API —
- *    replacing hundreds of per-rollup POST requests with one request per session.
+ *    queue and closes the local file. These diagnostics never leave the device.
  *
  * Integration points:
  * ─────────────────────
  * - `telemetryCollector.ts` calls `perfLogService.enqueue(entry)` instead of batching for the API.
  * - `App.tsx` (or equivalent root) calls `perfLogService.openSession(sessionId)` on mount and
- *   `perfLogService.closeAndUpload()` on `clypra://close-requested`.
+ *   `perfLogService.closeSession()` on `videx://close-requested`.
  *
  * Non-goals:
  * ─────────────
@@ -25,7 +24,6 @@
  * - It does NOT block any audio/video hot path — all Tauri invocations are fire-and-forget.
  */
 
-import { getApiBaseUrl, getApiKey } from "@/lib/api/apiUtils";
 import { getAppVersion, getAppVersionSync } from "@/lib/app/appVersion";
 import type { NativeSessionSnapshot } from "@/lib/platform/tauri";
 import { filmstripTelemetry } from "@/lib/filmstrip/filmstripTelemetry";
@@ -212,7 +210,7 @@ class PerfLogService {
 
       // Write a session-open marker so log consumers can correlate the
       // hardware context with subsequent entries without re-parsing the whole file.
-      // Uses "native-diagnostic" kind so it is stored in the R2 raw archive
+      // Uses "native-diagnostic" kind so it remains distinguishable in the local log
       // but never parsed as a telemetry event (it has no eventId/device/video/workload).
       this.enqueue({
         kind: "native-diagnostic",
@@ -226,48 +224,9 @@ class PerfLogService {
       });
       void this.captureMediaRuntimeStatus(this.sessionId);
 
-      // Asynchronously retry uploading any pending session logs from previous runs / offline sessions.
-      void this.retryPendingUploads();
     } catch (err) {
       // Non-fatal — the app continues without file logging.
       console.warn("[PerfLogService] Failed to open perf-log session:", err);
-    }
-  }
-
-  /**
-   * Retries uploading any un-uploaded session logs left on disk from previous runs
-   * (e.g. from app force-close, crash, or network outage).
-   */
-  private async retryPendingUploads(): Promise<void> {
-    if (!isTauriRuntime()) return;
-    try {
-      const uploadedCount = await tauriInvoke<number>(
-        "upload_pending_perf_logs",
-        {
-          apiBaseUrl: getApiBaseUrl(),
-          apiKey: getApiKey(),
-        },
-      );
-      if (uploadedCount > 0) {
-        console.log(
-          `[PerfLogService] Uploaded ${uploadedCount} pending session log(s) from previous run.`,
-        );
-      }
-    } catch (err) {
-      console.warn("[PerfLogService] Failed to upload pending perf logs via Rust:", err);
-    }
-
-    // If any pending files remain on disk, attempt upload via uploadSessionFile (with browser fallback)
-    try {
-      const files = await tauriInvoke<Array<{ filePath: string; fileName: string }>>("list_perf_log_files");
-      const pendingFiles = files.filter(
-        (f) => f.filePath !== this.filePath && !f.fileName.endsWith(".uploaded"),
-      );
-      for (const file of pendingFiles) {
-        await this.uploadSessionFile(file.filePath);
-      }
-    } catch (err) {
-      console.warn("[PerfLogService] Failed to process remaining pending perf logs:", err);
     }
   }
 
@@ -292,20 +251,19 @@ class PerfLogService {
   }
 
   /**
-   * Flushes remaining entries, closes the log file, uploads the completed
-   * file as a single request, then cleans up timers.
+   * Flushes remaining entries, closes the local log file, then cleans up timers.
    *
    * Should be called on:
-   *   - `clypra://close-requested` Tauri event (before calling `exit_app`)
+   *   - `videx://close-requested` Tauri event (before calling `exit_app`)
    *   - `visibilitychange` → hidden (best-effort for backgrounded web views)
    */
-  async closeAndUpload(): Promise<void> {
+  async closeSession(): Promise<void> {
     if (!this.sessionId || !isTauriRuntime()) return;
 
     // Deduplicate concurrent close calls (e.g. close-requested + visibility change).
     if (this.closeInFlight) return this.closeInFlight;
 
-    this.closeInFlight = this._doCloseAndUpload().finally(() => {
+    this.closeInFlight = this._doClose().finally(() => {
       this.closeInFlight = null;
     });
     return this.closeInFlight;
@@ -319,7 +277,7 @@ class PerfLogService {
   /**
    * Flushes the in-memory queue to disk without closing the session.
    * Safe to call on visibilitychange: hidden — the session stays open
-   * so the proper close path can upload the complete file later.
+   * so the proper close path can finish the local file later.
    */
   flushToDisk(): void {
     if (!this.sessionId || !isTauriRuntime()) return;
@@ -328,7 +286,7 @@ class PerfLogService {
 
   // ── Private helpers ────────────────────────────────────────────────────────
 
-  private async _doCloseAndUpload(): Promise<void> {
+  private async _doClose(): Promise<void> {
     const sessionId = this.sessionId;
     if (!sessionId) return;
 
@@ -343,7 +301,7 @@ class PerfLogService {
         "get_session_telemetry",
       );
       if (nativeStats && nativeStats.framesProduced > 0) {
-        // 1. Raw native session telemetry entry for full-fidelity Cloudflare R2 archival
+        // 1. Raw native session telemetry entry for full-fidelity local diagnostics
         this.queue.push({
           kind: "native-session-telemetry",
           sessionId,
@@ -352,7 +310,7 @@ class PerfLogService {
         });
 
         // 2. Synthesized session-rollup formatted as PerformanceEventPayload
-        //    so clypra-api parses and stores it directly in Neon PostgreSQL / D1 metrics_summary!
+        //    for local diagnostics inspection.
         const totalDurationMs = Math.max(
           1,
           Math.round(nativeStats.sessionDurationSecs * 1000),
@@ -443,7 +401,7 @@ class PerfLogService {
     }
 
     // Write a session-close marker before the final flush.
-    // Uses "native-diagnostic" so it is stored in R2 but not parsed as a telemetry event.
+    // Uses "native-diagnostic" so it remains distinguishable in the local log.
     this.queue.push({
       kind: "native-diagnostic",
       sessionId,
@@ -521,10 +479,9 @@ class PerfLogService {
       this.playbackStartupUnlisten = null;
     }
 
-    // Tell Rust to close the file and get back the path.
-    let closedPath: string | null = null;
+    // Tell Rust to close the local file.
     try {
-      closedPath = await tauriInvoke<string>("close_perf_log_session", {
+      await tauriInvoke<string>("close_perf_log_session", {
         sessionId,
       });
     } catch (err) {
@@ -533,10 +490,6 @@ class PerfLogService {
 
     this.queue = [];
 
-    // Upload only if we got a valid path back.
-    if (closedPath) {
-      await this.uploadSessionFile(closedPath);
-    }
   }
 
   /**
@@ -563,87 +516,13 @@ class PerfLogService {
     }
   }
 
-  private async uploadSessionFile(filePath: string): Promise<void> {
-    try {
-      await tauriInvoke<void>("upload_perf_log_session", {
-        filePath,
-        apiBaseUrl: getApiBaseUrl(),
-        apiKey: getApiKey(),
-      });
-      return;
-    } catch (rustErr) {
-      console.warn(
-        "[PerfLogService] Native session upload failed; attempting browser fetch fallback:",
-        rustErr,
-      );
-    }
-
-    // Secondary fallback: Read the raw file via Tauri and POST directly from the WebView
-    try {
-      const raw = await tauriInvoke<string>("read_perf_log_file", { filePath });
-      const entries: unknown[] = [];
-      for (const line of raw.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        try {
-          entries.push(JSON.parse(trimmed));
-        } catch {
-          // ignore corrupted/incomplete line
-        }
-      }
-
-      if (entries.length === 0) {
-        await tauriInvoke<void>("mark_perf_log_uploaded", { filePath });
-        return;
-      }
-
-      const url = `${getApiBaseUrl().replace(/\/+$/, "")}/performance/telemetry/ingest/session`;
-      const apiKey = getApiKey();
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (apiKey) {
-        headers["X-API-Key"] = apiKey;
-        headers["X-Clypra-Client"] = "clypra-desktop-v1";
-      }
-
-      const response = await fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          entryCount: entries.length,
-          entries,
-        }),
-      });
-
-      if (response.ok) {
-        console.info(
-          `[PerfLogService] Browser fallback upload succeeded for '${filePath}' (${entries.length} entries)`,
-        );
-        await tauriInvoke<void>("mark_perf_log_uploaded", { filePath });
-      } else {
-        const errText = await response.text().catch(() => "");
-        console.warn(
-          `[PerfLogService] Browser fallback upload rejected (HTTP ${response.status}): ${errText}`,
-        );
-      }
-    } catch (fallbackErr) {
-      // Upload failure is non-fatal — the file stays on disk and will be
-      // listed by `list_perf_log_files` for retry on the next launch.
-      console.warn(
-        "[PerfLogService] Session upload failed after both native and browser attempts (file retained on disk):",
-        fallbackErr,
-      );
-    }
-  }
-
   /**
    * Drains the in-memory queue into the Rust file writer.
    * Multiple concurrent calls are coalesced — only one write is in-flight at a time.
    */
   private async flushQueue(): Promise<void> {
     if (this.flushInFlight) return this.flushInFlight;
-    // Capture sessionId at call time — it may be nulled by closeAndUpload
+    // Capture sessionId at call time — it may be nulled by closeSession
     // before the async body runs.
     const sessionId = this.sessionId;
     if (this.queue.length === 0 || !sessionId) return;
@@ -705,7 +584,7 @@ class PerfLogService {
   /**
    * Capture the selected media-runtime class once per session. Paths and
    * diagnostics are intentionally excluded: fleet analysis only needs to
-   * distinguish Clypra's tested sidecar from a developer/system fallback.
+   * distinguish Videx's tested sidecar from a developer/system fallback.
    */
   private async captureMediaRuntimeStatus(sessionId: string): Promise<void> {
     try {
@@ -861,7 +740,7 @@ class PerfLogService {
   private async subscribeToNativeDiagnostics(): Promise<void> {
     try {
       const unlisten = await tauriListen(
-        "clypra://native-diagnostic",
+        "videx://native-diagnostic",
         (payload) => {
           if (!this.sessionId) return;
           this.enqueue({
@@ -885,7 +764,7 @@ class PerfLogService {
   private async subscribeToNativePlaybackStartup(): Promise<void> {
     try {
       this.playbackStartupUnlisten = await tauriListen(
-        "clypra://native-playback-startup",
+        "videx://native-playback-startup",
         (payload) => {
           if (!this.sessionId) return;
           this.enqueue({

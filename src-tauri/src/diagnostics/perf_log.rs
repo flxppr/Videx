@@ -3,10 +3,8 @@
 //! Each editor session gets one NDJSON file under:
 //!   `<app_data_dir>/perf_logs/session-<epoch_ms>-<uuid>.ndjson`
 //!
-//! The frontend batches rollup snapshots and appends them here instead of
-//! streaming hundreds of small API requests per session.  When the session
-//! closes the completed file is uploaded as a single payload, keeping the
-//! remote row count at one row per session rather than one per rollup window.
+//! The frontend batches rollup snapshots and appends them to this local file
+//! instead of emitting network requests from the editor session.
 //!
 //! Design notes:
 //! - All disk I/O is guarded by a `tokio::sync::Mutex` so concurrent
@@ -20,12 +18,8 @@
 //!   native frame cache.
 
 use dashmap::DashMap;
-use flate2::write::GzEncoder;
-use flate2::Compression;
 use once_cell::sync::Lazy;
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use std::error::Error;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -68,16 +62,6 @@ pub struct PerfLogSessionInfo {
     pub session_id: String,
     pub file_path: String,
     pub opened_at_epoch_ms: u64,
-}
-
-/// Metadata for a completed log file visible to `list_perf_log_files`.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PerfLogFileInfo {
-    pub file_name: String,
-    pub file_path: String,
-    pub size_bytes: u64,
-    pub created_at_epoch_ms: u64,
 }
 
 // ── Internal session state ─────────────────────────────────────────────────
@@ -204,7 +188,7 @@ pub async fn append_perf_log_entries(
 }
 
 /// Closes the session's log file and removes it from the active registry.
-/// Returns the path of the completed file so the frontend can trigger upload.
+/// Returns the path of the completed local diagnostics file.
 #[tauri::command]
 pub async fn close_perf_log_session(session_id: String) -> Result<String, String> {
     let (_, session) = SESSIONS
@@ -222,304 +206,6 @@ pub async fn close_perf_log_session(session_id: String) -> Result<String, String
     drop(session.file);
 
     Ok(path)
-}
-
-fn format_reqwest_error(e: &reqwest::Error) -> String {
-    let mut msg = format!("{e}");
-    let mut source = e.source();
-    while let Some(s) = source {
-        msg.push_str(&format!(" -> {s}"));
-        source = s.source();
-    }
-    msg
-}
-
-/// Reads the raw text of a perf log file.
-/// Used by the frontend as a fallback transport when native upload encounters an error.
-#[tauri::command]
-pub fn read_perf_log_file(file_path: String) -> Result<String, String> {
-    fs::read_to_string(&file_path)
-        .map_err(|e| format!("Failed to read perf log file '{file_path}': {e}"))
-}
-
-/// Marks a perf log file as uploaded by renaming it with the `.uploaded` extension.
-/// Used by the frontend after a successful browser-side fallback upload.
-#[tauri::command]
-pub fn mark_perf_log_uploaded(file_path: String) -> Result<(), String> {
-    let path = Path::new(&file_path);
-    if !path.exists() {
-        let uploaded_path = format!("{file_path}.uploaded");
-        if Path::new(&uploaded_path).exists() {
-            return Ok(());
-        }
-    }
-    let uploaded_path = format!("{file_path}.uploaded");
-    fs::rename(&file_path, &uploaded_path)
-        .map_err(|e| format!("Failed to rename perf log to .uploaded: {e}"))
-}
-
-/// Uploads a completed NDJSON session log file as a single POST request.
-///
-/// The file is read entirely into memory, parsed into a JSON array (one
-/// element per NDJSON line), and sent as `application/json`. This replaces
-/// the previous pattern of hundreds of individual telemetry batches, keeping
-/// the remote DB at one row per session.
-#[tauri::command]
-pub async fn upload_perf_log_session(
-    file_path: String,
-    api_base_url: String,
-    api_key: String,
-) -> Result<(), String> {
-    // Guard against the race where the file was deleted or renamed to .uploaded
-    // between the directory scan in upload_pending_perf_logs and this read.
-    // This is especially common on Windows where antivirus or OS file indexing
-    // can transiently lock/delete files. Treat a missing file as already handled.
-    let path = std::path::Path::new(&file_path);
-    if !path.exists() {
-        let uploaded = format!("{file_path}.uploaded");
-        if std::path::Path::new(&uploaded).exists() {
-            return Ok(()); // already uploaded and renamed
-        }
-        // File is simply gone — nothing to upload, not an error.
-        return Ok(());
-    }
-
-    // Read and parse the NDJSON file.
-    let raw = fs::read_to_string(&file_path)
-        .map_err(|e| format!("Failed to read perf log '{file_path}': {e}"))?;
-
-    let entries: Vec<serde_json::Value> = raw
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).unwrap_or(serde_json::Value::Null)
-        })
-        .filter(|v| !v.is_null())
-        .collect();
-
-    if entries.is_empty() {
-        // Nothing to upload — mark as uploaded to avoid reprocessing.
-        let uploaded_path = format!("{file_path}.uploaded");
-        let _ = fs::rename(&file_path, &uploaded_path);
-        return Ok(());
-    }
-
-    let url = format!(
-        "{}/performance/telemetry/ingest/session",
-        api_base_url.trim_end_matches('/')
-    );
-
-    let client = Client::builder()
-        .user_agent(format!("Clypra-Desktop/{}", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .timeout(std::time::Duration::from_secs(45))
-        .tcp_keepalive(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
-
-    let body = serde_json::json!({
-        "entryCount": entries.len(),
-        "entries": entries,
-    });
-    let json = serde_json::to_vec(&body)
-        .map_err(|e| format!("Failed to serialize perf-log upload body: {e}"))?;
-    let uncompressed_bytes = json.len();
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
-    encoder
-        .write_all(&json)
-        .map_err(|e| format!("Failed to gzip perf-log upload body: {e}"))?;
-    let compressed = encoder
-        .finish()
-        .map_err(|e| format!("Failed to finish perf-log gzip stream: {e}"))?;
-    let compressed_bytes = compressed.len();
-
-    let max_attempts = 3;
-    let mut last_err = String::new();
-
-    for attempt in 1..=max_attempts {
-        let is_last_attempt = attempt == max_attempts;
-        // Try gzip on attempts 1 and 2; attempt 3 falls back to uncompressed JSON
-        let use_gzip = attempt < max_attempts;
-
-        let mut request = client.post(&url).header("Content-Type", "application/json");
-
-        if !api_key.is_empty() {
-            request = request
-                .header("X-API-Key", &api_key)
-                .header("X-Clypra-Client", "clypra-desktop-v1");
-        }
-
-        let request = if use_gzip {
-            request
-                .header("Content-Encoding", "gzip")
-                .header(
-                    "X-Clypra-Perf-Uncompressed-Bytes",
-                    uncompressed_bytes.to_string(),
-                )
-                .body(compressed.clone())
-        } else {
-            request.body(json.clone())
-        };
-
-        log::debug!(
-            "[perf_log] Attempt {}/{} mode={} sending to {}",
-            attempt,
-            max_attempts,
-            if use_gzip { "gzip" } else { "raw" },
-            url
-        );
-        match request.send().await {
-            Ok(response) => {
-                let status = response.status();
-                log::debug!("[perf_log] Attempt {} received status: {}", attempt, status);
-                if status.is_success() {
-                    let uploaded_path = format!("{file_path}.uploaded");
-                    let _ = fs::rename(&file_path, &uploaded_path);
-                    return Ok(());
-                } else {
-                    let body_text = response.text().await.unwrap_or_default();
-                    log::debug!(
-                        "[perf_log] Attempt {} rejected: {} - {}",
-                        attempt, status, body_text
-                    );
-                    last_err = format!(
-                        "Upload rejected — HTTP {status} (attempt {attempt}/{max_attempts}, mode={}, entries={}, raw_bytes={}): {body_text}",
-                        if use_gzip { "gzip" } else { "raw_json" },
-                        entries.len(), uncompressed_bytes
-                    );
-                }
-            }
-            Err(e) => {
-                let formatted = format_reqwest_error(&e);
-                log::debug!("[perf_log] Attempt {} failed: {}", attempt, formatted);
-                last_err = format!(
-                    "Upload request failed (attempt {attempt}/{max_attempts}, mode={}, entries={}, raw_bytes={}, gzip_bytes={}): {formatted}",
-                    if use_gzip { "gzip" } else { "raw_json" },
-                    entries.len(), uncompressed_bytes, compressed_bytes
-                );
-            }
-        }
-
-        if !is_last_attempt {
-            tokio::time::sleep(std::time::Duration::from_millis(1000 * attempt as u64)).await;
-        }
-    }
-
-    Err(last_err)
-}
-
-/// Uploads any pending (un-uploaded) session files from previous runs.
-/// This runs on application startup to ensure sessions terminated abruptly or
-/// closed without network access are reliably ingested on the next session.
-#[tauri::command]
-pub async fn upload_pending_perf_logs(
-    app: tauri::AppHandle,
-    api_base_url: String,
-    api_key: String,
-) -> Result<usize, String> {
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Failed to resolve app data dir: {e}"))?;
-
-    let log_dir = get_perf_log_dir(&app_data_dir);
-    if !log_dir.exists() {
-        return Ok(0);
-    }
-
-    let open_paths: std::collections::HashSet<PathBuf> = SESSIONS
-        .iter()
-        .map(|s| s.value().file_path.clone())
-        .collect();
-
-    let mut pending: Vec<String> = Vec::new();
-    if let Ok(entries) = fs::read_dir(&log_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) == Some("ndjson")
-                && !open_paths.contains(&path)
-            {
-                pending.push(path.to_string_lossy().to_string());
-            }
-        }
-    }
-
-    let mut uploaded_count = 0usize;
-    for file_path in pending {
-        match upload_perf_log_session(file_path.clone(), api_base_url.clone(), api_key.clone())
-            .await
-        {
-            Ok(_) => {
-                uploaded_count += 1;
-            }
-            Err(e) => {
-                // Only log genuinely unexpected errors. Missing-file errors are
-                // normal on Windows — the file may have been deleted or renamed
-                // by the OS, antivirus, or a concurrent purge between the
-                // directory scan and the upload attempt.
-                let is_not_found = e.contains("cannot find the file")
-                    || e.contains("No such file")
-                    || e.contains("os error 2");
-                if !is_not_found {
-                    log::debug!("[perf_log] Pending session upload failed for '{file_path}': {e}");
-                }
-            }
-        }
-    }
-
-    Ok(uploaded_count)
-}
-
-/// Returns metadata for all completed perf-log files on disk.
-/// Active (currently-open) sessions are included because their files already
-/// contain flushed entries.
-#[tauri::command]
-pub fn list_perf_log_files(app: tauri::AppHandle) -> Result<Vec<PerfLogFileInfo>, String> {
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Failed to resolve app data dir: {e}"))?;
-
-    let log_dir = get_perf_log_dir(&app_data_dir);
-    if !log_dir.exists() {
-        return Ok(Vec::new());
-    }
-
-    let mut files: Vec<PerfLogFileInfo> = Vec::new();
-    for entry in fs::read_dir(&log_dir).map_err(|e| format!("Failed to read perf_logs dir: {e}"))? {
-        let entry = entry.map_err(|e| format!("Directory entry error: {e}"))?;
-        let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("ndjson") {
-            continue;
-        }
-        let meta = fs::metadata(&path).unwrap_or_else(|_| {
-            // Fall back to zero metadata on permission errors.
-            fs::metadata(&log_dir).expect("log dir must be accessible")
-        });
-        let size_bytes = meta.len();
-        // Best-effort creation time; fall back to parsing epoch from file name.
-        let created_at_epoch_ms = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .and_then(|stem| stem.strip_prefix("session-"))
-            .and_then(|rest| rest.split('-').next())
-            .and_then(|epoch_str| epoch_str.parse::<u64>().ok())
-            .unwrap_or(0);
-
-        files.push(PerfLogFileInfo {
-            file_name: path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("unknown")
-                .to_string(),
-            file_path: path.to_string_lossy().to_string(),
-            size_bytes,
-            created_at_epoch_ms,
-        });
-    }
-
-    files.sort_by_key(|f| f.created_at_epoch_ms);
-    Ok(files)
 }
 
 /// Deletes perf-log files older than `max_age_days` (default 7).
@@ -552,7 +238,7 @@ pub fn purge_perf_logs(app: tauri::AppHandle, max_age_days: Option<u32>) -> Resu
         let path = entry.path();
 
         let ext = path.extension().and_then(|s| s.to_str());
-        if ext != Some("ndjson") && ext != Some("uploaded") {
+        if ext != Some("ndjson") {
             continue;
         }
         if open_paths.contains(&path) {
@@ -578,56 +264,6 @@ pub fn purge_perf_logs(app: tauri::AppHandle, max_age_days: Option<u32>) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flate2::read::GzDecoder;
-    use std::io::Read;
-
-    #[test]
-    fn test_gzip_compression_roundtrip() {
-        let sample_data = serde_json::json!({
-            "entryCount": 2,
-            "entries": [
-                {
-                    "kind": "frontend-rollup",
-                    "sessionId": "test-session-123",
-                    "timestampEpochMs": 1789960202118u64,
-                    "payload": {
-                        "fps": 60.0,
-                        "droppedFrames": 0,
-                        "view": "native"
-                    }
-                },
-                {
-                    "kind": "native-diagnostic",
-                    "sessionId": "test-session-123",
-                    "timestampEpochMs": 1789960202120u64,
-                    "payload": {
-                        "message": "sync complete",
-                        "durationUs": 142
-                    }
-                }
-            ]
-        });
-
-        let json_bytes = serde_json::to_vec(&sample_data).expect("serialize json");
-        let uncompressed_len = json_bytes.len();
-
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
-        encoder.write_all(&json_bytes).expect("write gzip");
-        let compressed = encoder.finish().expect("finish gzip");
-
-        assert!(!compressed.is_empty());
-
-        let mut decoder = GzDecoder::new(&compressed[..]);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .expect("decompress gzip");
-
-        assert_eq!(decompressed.len(), uncompressed_len);
-        let recovered: serde_json::Value =
-            serde_json::from_slice(&decompressed).expect("parse recovered json");
-        assert_eq!(recovered, sample_data);
-    }
 
     #[test]
     fn test_ndjson_line_parsing() {
