@@ -30,13 +30,13 @@ describe("SubtitleParserWorkerClient", () => {
     const segments = [
       { word: "Welcome", startTime: 0.0, endTime: 0.5, probability: 0.98 },
       { word: "to", startTime: 0.5, endTime: 0.7, probability: 0.99 },
-      { word: "Clypra", startTime: 0.7, endTime: 1.2, probability: 0.95 },
+      { word: "Videx", startTime: 0.7, endTime: 1.2, probability: 0.95 },
     ];
 
     const res = await client.parseSubtitles("whisper", undefined, segments);
     expect(res.type).toBe("PARSE_RESULT");
     expect(res.cues.length).toBe(1);
-    expect(res.cues[0].text).toBe("Welcome to Clypra");
+    expect(res.cues[0].text).toBe("Welcome to Videx");
     expect(res.cues[0].words?.length).toBe(3);
   });
 

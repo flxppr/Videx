@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Refuse to package Clypra with the tiny development FFmpeg wrapper scripts.
+ * Refuse to package Videx with the tiny development FFmpeg wrapper scripts.
  * A Tauri externalBin entry only guarantees inclusion; this check guarantees
  * that the included files are native executables for the requested target.
  */

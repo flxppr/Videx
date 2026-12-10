@@ -1,5 +1,5 @@
 /**
- * Shared app-version resolver for Clypra Studio.
+ * Shared app-version resolver for Videx.
  *
  * Single source of truth: reads from `@tauri-apps/api/app` (which pulls the
  * version from tauri.conf.json / Cargo.toml at build time) and caches the

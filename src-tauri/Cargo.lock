@@ -954,65 +954,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
-name = "clypra"
-version = "1.5.3"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "bytemuck",
- "clypra-native-core",
- "cpal",
- "crabcamera",
- "crossbeam",
- "dashmap",
- "ffmpeg-next",
- "ffmpeg-sys-next",
- "flate2",
- "futures-util",
- "image",
- "libc",
- "log",
- "lz4_flex",
- "md5",
- "memmap2",
- "ndarray",
- "objc2",
- "once_cell",
- "ort",
- "parking_lot",
- "proptest",
- "qrcode",
- "rayon",
- "regex",
- "reqwest 0.12.28",
- "rtrb",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-fs",
- "tauri-plugin-opener",
- "tauri-plugin-persisted-scope",
- "tauri-plugin-process",
- "tauri-plugin-shell",
- "tauri-plugin-updater",
- "tokio",
- "tokio-util",
- "tower 0.4.13",
- "tower-http 0.5.2",
- "unicode-segmentation",
- "uuid",
- "walkdir",
- "web-time",
- "wgpu",
- "whisper-rs",
- "windows 0.58.0",
- "woff2-patched",
-]
-
-[[package]]
 name = "clypra-native-core"
 version = "0.1.0"
 dependencies = [
@@ -7571,6 +7512,64 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "videx"
+version = "1.5.3"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "bytemuck",
+ "clypra-native-core",
+ "cpal",
+ "crabcamera",
+ "crossbeam",
+ "dashmap",
+ "ffmpeg-next",
+ "ffmpeg-sys-next",
+ "futures-util",
+ "image",
+ "libc",
+ "log",
+ "lz4_flex",
+ "md5",
+ "memmap2",
+ "ndarray",
+ "objc2",
+ "once_cell",
+ "ort",
+ "parking_lot",
+ "proptest",
+ "qrcode",
+ "rayon",
+ "regex",
+ "reqwest 0.12.28",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-fs",
+ "tauri-plugin-opener",
+ "tauri-plugin-persisted-scope",
+ "tauri-plugin-process",
+ "tauri-plugin-shell",
+ "tauri-plugin-updater",
+ "tokio",
+ "tokio-util",
+ "tower 0.4.13",
+ "tower-http 0.5.2",
+ "unicode-segmentation",
+ "uuid",
+ "walkdir",
+ "web-time",
+ "wgpu",
+ "whisper-rs",
+ "windows 0.58.0",
+ "woff2-patched",
+]
 
 [[package]]
 name = "vswhom"

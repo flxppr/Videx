@@ -40,7 +40,7 @@ export const WebGLUnavailableError: React.FC = () => {
         Preview is unavailable
       </p>
       <p style={{ fontSize: "13px", margin: 0, color: "#9ca3af", maxWidth: "320px", lineHeight: 1.5 }}>
-        Clypra could not initialize the native preview. Please check your graphics
+        Videx could not initialize the native preview. Please check your graphics
         drivers and restart the editor.
       </p>
     </div>

@@ -144,7 +144,7 @@ export const TRACK_TYPE_CONFIG: Record<TrackType, TrackTypeConfig> = {
 /**
  * Canonical helper to resolve the authoritative primary video track (A-Roll) ID.
  *
- * In Clypra's timeline architecture:
+ * In Videx's timeline architecture:
  * 1. If `mainVideoTrackId` is explicitly provided and matches an existing video track,
  *    it is authoritative.
  * 2. In top-insertion order, overlay/B-roll video tracks reside above the main video track

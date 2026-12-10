@@ -1,13 +1,13 @@
 # scripts/package-msix.ps1
-# Packages Clypra as an MSIX bundle for Microsoft Store distribution.
+# Packages Videx as an MSIX bundle for Microsoft Store distribution.
 #
 # Usage:
 #   pwsh scripts/package-msix.ps1
-#   pwsh scripts/package-msix.ps1 -Version "1.5.3.0" -PackageName "AIEraDev.Clypra" -PublisherId "CN=..."
+#   pwsh scripts/package-msix.ps1 -Version "1.5.3.0" -PackageName "Videx.Editor" -PublisherId "CN=..."
 
 param (
     [string]$Version = "",
-    [string]$PackageName = "AIEraDev.Clypra",
+    [string]$PackageName = "Videx.Editor",
     [string]$PublisherId = "CN=4FAAB289-A6A7-4C83-ADB7-10B14A849298",
     [string]$PublisherDisplayName = "AIEraDev",
     [string]$Target = "x86_64-pc-windows-msvc",
@@ -23,7 +23,7 @@ $srcTauriDir = Join-Path $rootDir "src-tauri"
 $stageDir = Join-Path $rootDir "dist-msix"
 
 Write-Host "============================================================"
-Write-Host "[MSIX BUILD] Packaging Clypra for Microsoft Store"
+Write-Host "[MSIX BUILD] Packaging Videx for Microsoft Store"
 Write-Host "============================================================"
 
 # Resolve Version from package.json if not specified
@@ -57,12 +57,10 @@ New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "Assets") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "bin") | Out-Null
 
-# 1. Locate and copy Clypra main executable
+# 1. Locate and copy Videx main executable
 $exeCandidates = @(
-    (Join-Path $srcTauriDir "target\$Target\release\clypra.exe"),
-    (Join-Path $srcTauriDir "target\$Target\release\Clypra.exe"),
-    (Join-Path $srcTauriDir "target\release\clypra.exe"),
-    (Join-Path $srcTauriDir "target\release\Clypra.exe")
+    (Join-Path $srcTauriDir "target\$Target\release\videx.exe"),
+    (Join-Path $srcTauriDir "target\release\videx.exe")
 )
 
 $foundExe = $null
@@ -74,11 +72,11 @@ foreach ($candidate in $exeCandidates) {
 }
 
 if (-not $foundExe) {
-    Write-Warning "[WARN] Clypra executable not found in target release directories."
+    Write-Warning "[WARN] Videx executable not found in target release directories."
     Write-Warning "[WARN] Expected build artifact before packaging. Run: npm run tauri build -- --no-bundle"
 } else {
-    Write-Host "[COPY] Copying executable: $foundExe -> clypra.exe"
-    Copy-Item $foundExe -Destination (Join-Path $stageDir "clypra.exe")
+    Write-Host "[COPY] Copying executable: $foundExe -> videx.exe"
+    Copy-Item $foundExe -Destination (Join-Path $stageDir "videx.exe")
 }
 
 # 2. Copy dynamic libraries (e.g. onnxruntime.dll from ort crate)
@@ -187,7 +185,7 @@ if (-not (Test-Path $outPath)) {
     New-Item -ItemType Directory -Force -Path $outPath | Out-Null
 }
 
-$msixFile = Join-Path $outPath "Clypra_${Version}_x64.msix"
+$msixFile = Join-Path $outPath "Videx_${Version}_x64.msix"
 Write-Host "[PACK] Packing MSIX to $msixFile..."
 
 & $makeAppx pack /d $stageDir /p $msixFile /nv /o
@@ -197,5 +195,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "============================================================"
-Write-Host "[SUCCESS] Clypra MSIX created successfully: $msixFile"
+Write-Host "[SUCCESS] Videx MSIX created successfully: $msixFile"
 Write-Host "============================================================"

@@ -18,6 +18,7 @@
  *      - Active subnet scanner (bypasses router multicast drops).
  */
 import React, { useEffect, useState, useCallback, useRef } from "react";
+import { OverlayPortal } from "@/components/ui/primitives/OverlayPortal";
 import {
   X,
   Smartphone,
@@ -448,7 +449,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
 
     const setup = async () => {
       const unlistenIncoming = await listenEvent(
-        "clypra://transfer-incoming",
+        "videx://transfer-incoming",
         (payload: any) => {
           setConsentRequest({
             sessionId: payload.sessionId,
@@ -461,7 +462,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       );
 
       const unlistenProgress = await listenEvent(
-        "clypra://transfer-progress",
+        "videx://transfer-progress",
         (payload: ProgressEvent) => {
           setProgress((prev) => ({
             ...prev,
@@ -474,7 +475,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       );
 
       const unlistenComplete = await listenEvent(
-        "clypra://transfer-complete",
+        "videx://transfer-complete",
         (payload: CompleteEvent) => {
           setSessions((prev) =>
             prev.map((s) =>
@@ -491,7 +492,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       );
 
       const unlistenCancelled = await listenEvent(
-        "clypra://transfer-cancelled",
+        "videx://transfer-cancelled",
         (payload: { sessionId: string }) => {
           setSessions((prev) =>
             prev.map((s) =>
@@ -504,7 +505,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       );
 
       const unlistenOutProgress = await listenEvent(
-        "clypra://transfer-outbound-progress",
+        "videx://transfer-outbound-progress",
         (payload: OutboundProgressEvent) => {
           setOutboundProgress({
             sent: payload.bytesSent,
@@ -515,7 +516,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       );
 
       const unlistenOutComplete = await listenEvent(
-        "clypra://transfer-outbound-complete",
+        "videx://transfer-outbound-complete",
         () => {
           setOutboundStatus("✅ Sent successfully to remote device!");
           setTimeout(() => {
@@ -654,7 +655,8 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xl animate-in fade-in duration-200">
+    <OverlayPortal>
+    <div className="videx-modal-layer fixed inset-0 flex items-center justify-center bg-black/85 backdrop-blur-xl animate-in fade-in duration-200">
       <div
         className="relative w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col overflow-hidden text-text-primary"
         style={{
@@ -752,7 +754,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                   className="font-mono text-xs font-semibold text-text-primary truncate"
                   title={saveDirectory}
                 >
-                  {saveDirectory || "Default: ~/Downloads/Clypra Transfers"}
+                  {saveDirectory || "Default: ~/Downloads/Videx Transfers"}
                 </p>
               </div>
             </div>
@@ -782,7 +784,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
             <div className="flex items-center gap-2 text-sm text-yellow-400 p-4 rounded-xl bg-yellow-400/10 border border-yellow-400/20">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>
-                Local transfer is only available in the Clypra desktop app.
+                Local transfer is only available in the Videx desktop app.
               </span>
             </div>
           ) : serverError ? (
@@ -1115,7 +1117,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                   <QRCodeSVG
                     svg={qrCodeSvg}
                     url={serverUrl}
-                    subtitle="Scan with Phone Camera to upload directly into Clypra"
+                    subtitle="Scan with Phone Camera to upload directly into Videx"
                   />
                 </div>
 
@@ -1128,11 +1130,11 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                     <ol className="text-xs text-text-muted space-y-1.5 list-decimal list-inside leading-relaxed">
                       <li>Point your phone camera at the QR code.</li>
                       <li>
-                        Tap the link banner to open Clypra Web Hub in browser.
+                        Tap the link banner to open Videx Web Hub in browser.
                       </li>
                       <li>
                         Select photos or 4K videos and tap{" "}
-                        <strong>"Send to Clypra"</strong>.
+                        <strong>"Send to Videx"</strong>.
                       </li>
                       <li>Accept the transfer prompt on your laptop.</li>
                     </ol>
@@ -1402,7 +1404,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                     <li>
                       <strong>No internet required:</strong> Even if your router has no active internet subscription, devices communicate directly over the local network.
                     </li>
-                    <li>Point your phone camera at the QR code in Clypra to start transferring!</li>
+                    <li>Point your phone camera at the QR code in Videx to start transferring!</li>
                   </ol>
                 </div>
 
@@ -1437,7 +1439,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       Android and iOS automatically disable their local network DHCP router and socket bridges if Mobile Data is toggled off. When Mobile Data is off, your phone refuses to assign an IP address or route packets to your laptop.
                     </p>
                     <p className="text-[11px] text-emerald-300 font-medium">
-                      🛡️ <strong>Zero Data Consumption Guarantee:</strong> Even with Mobile Data toggled ON, <strong>0 MB of your cellular data plan is used</strong>. Clypra transfers files strictly over the phone-to-laptop Wi-Fi radio frequencies at up to 80+ MB/s.
+                      🛡️ <strong>Zero Data Consumption Guarantee:</strong> Even with Mobile Data toggled ON, <strong>0 MB of your cellular data plan is used</strong>. Videx transfers files strictly over the phone-to-laptop Wi-Fi radio frequencies at up to 80+ MB/s.
                     </p>
                   </div>
 
@@ -1445,7 +1447,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                     <li>Turn <strong>Mobile Data ON</strong> on your phone.</li>
                     <li>Turn <strong>Personal Hotspot</strong> ON on your phone.</li>
                     <li>Connect your laptop's Wi-Fi to your phone's hotspot.</li>
-                    <li>Scan the QR code in Clypra to send or receive files.</li>
+                    <li>Scan the QR code in Videx to send or receive files.</li>
                   </ol>
                 </div>
 
@@ -1508,7 +1510,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                   <ol className="text-xs text-text-muted space-y-1.5 list-decimal list-inside leading-relaxed pl-1">
                     <li>Connect phone to laptop using a USB-C or Lightning cable.</li>
                     <li>On phone, open <strong>Settings → Hotspot / Tethering → enable USB Tethering</strong>.</li>
-                    <li>Clypra will detect the wired adapter automatically. Great for transferring 50+ GB 4K footage!</li>
+                    <li>Videx will detect the wired adapter automatically. Great for transferring 50+ GB 4K footage!</li>
                   </ol>
                 </div>
               </div>
@@ -1526,10 +1528,10 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       Android Chrome: "File can't be downloaded securely"
                     </p>
                     <p className="text-[11px] leading-relaxed">
-                      Because Clypra runs directly on your private home/hotspot IP (<code className="text-accent">http://192.168.x.x</code>) without routing through public cloud servers, Chrome shows this routine security check. Tap the prompt or 3 dots and select <strong>"Keep"</strong> or <strong>"Download anyway"</strong>.
+                      Because Videx runs directly on your private home/hotspot IP (<code className="text-accent">http://192.168.x.x</code>) without routing through public cloud servers, Chrome shows this routine security check. Tap the prompt or 3 dots and select <strong>"Keep"</strong> or <strong>"Download anyway"</strong>.
                     </p>
                     <p className="text-[11px] text-accent">
-                      💡 <em>Alternative:</em> You can also tap <strong>"View 👁️"</strong> in the Clypra mobile web hub to view or stream photos and videos directly in your browser tab without downloading!
+                      💡 <em>Alternative:</em> You can also tap <strong>"View 👁️"</strong> in the Videx mobile web hub to view or stream photos and videos directly in your browser tab without downloading!
                     </p>
                   </div>
 
@@ -1577,5 +1579,6 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };

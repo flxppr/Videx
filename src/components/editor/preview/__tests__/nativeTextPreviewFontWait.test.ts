@@ -82,7 +82,7 @@ function makeLayer(overrides: Partial<EvaluatedTextLayer> = {}): EvaluatedTextLa
     opacity: 1,
     inTransition: false,
     blendMode: "normal",
-    text: "Clypra",
+    text: "Videx",
     fontFamily: "Inter Variable",
     fontSize: 64,
     color: "#ffffff",

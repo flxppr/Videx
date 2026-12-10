@@ -42,7 +42,7 @@ export interface ShortcutAction {
 export type ShortcutPreset = "clypra" | "premiere" | "finalcut" | "davinci";
 
 export const PRESET_NAME_MAP: Record<ShortcutPreset, string> = {
-  clypra: "Clypra Default",
+  clypra: "Videx Default",
   premiere: "Adobe Premiere Pro",
   finalcut: "Final Cut Pro",
   davinci: "DaVinci Resolve",

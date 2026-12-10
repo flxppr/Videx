@@ -1,5 +1,5 @@
 /**
- * Audio Engine — Clypra Core
+ * Audio Engine — Videx Core
  *
  * Professional NLE sample-accurate multi-track audio playback engine.
  * Slaved strictly to Web Audio hardware clock (AudioContext.currentTime).

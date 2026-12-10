@@ -1,4 +1,4 @@
-package com.clypra.app;
+package com.videx.editor;
 
 import com.getcapacitor.BridgeActivity;
 

@@ -17,8 +17,8 @@ const isLiveReload = process.env.CAPACITOR_LIVE_RELOAD === "true";
 const localIP = getLocalIP();
 
 const config: CapacitorConfig = {
-  appId: "com.clypra.app",
-  appName: "Clypra",
+  appId: "com.videx.editor",
+  appName: "Videx",
   webDir: "dist",
   server: isLiveReload
     ? {

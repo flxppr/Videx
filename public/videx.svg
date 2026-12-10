@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title>Videx</title>
+  <rect width="128" height="128" rx="28" fill="#101318"/>
+  <path d="M27 31h18l19 46 19-46h18L72 98H56z" fill="#7dd3fc"/>
+  <path d="M27 31h18l19 46 5-12-18-45H27z" fill="#e2e8f0" opacity=".9"/>
+</svg>

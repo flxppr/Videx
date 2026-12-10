@@ -165,7 +165,7 @@ export function convertRawConfigToDefinition(rawConfig: any): EffectDefinitionWi
       try {
         return textEffectConfigToScene(_buildConfig(
           rawConfig,
-          rawConfig.text || "CLYPRA",
+          rawConfig.text || "VIDEX",
           rawConfig.fontSize || 100,
           rawConfig.canvasWidth || 800,
           rawConfig.canvasHeight || 200,

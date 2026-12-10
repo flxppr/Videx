@@ -39,7 +39,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
   templates: [],
   selectedTemplate: null,
   customization: {
-    primaryText: "Clypra",
+    primaryText: "Videx",
     secondaryText: "",
     accentText: "",
   },
@@ -65,7 +65,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
       });
     } catch (err) {
       console.warn(
-        "[Clypra:TemplateStore] Failed to fetch templates from API, falling back to static templates:",
+        "[Videx:TemplateStore] Failed to fetch templates from API, falling back to static templates:",
         err,
       );
       set({
@@ -81,7 +81,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
       set({
         selectedTemplate: null,
         customization: {
-          primaryText: "Clypra",
+          primaryText: "Videx",
           secondaryText: "",
           accentText: "",
         },
@@ -126,7 +126,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
         }));
       } catch (err) {
         console.error(
-          `[Clypra:TemplateStore] Failed to load template data for template ${loadedTemplate.id}:`,
+          `[Videx:TemplateStore] Failed to load template data for template ${loadedTemplate.id}:`,
           err,
         );
         set({ isLoading: false });
@@ -156,7 +156,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
     const primary =
       textLayers.find((tl) => tl.role === "primary")?.text ||
       textLayers[0]?.text ||
-      "Clypra";
+      "Videx";
     const secondary =
       textLayers.find((tl) => tl.role === "secondary")?.text || "";
     const accent = textLayers.find((tl) => tl.role === "accent")?.text || "";
@@ -314,7 +314,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
                 .catch(() => {});
             } catch (err) {
               console.error(
-                `[Clypra:TemplateStore] Preload failed for template ${id}:`,
+                `[Videx:TemplateStore] Preload failed for template ${id}:`,
                 err,
               );
               return;
@@ -356,14 +356,14 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
           useTimelineStore.getState().incrementEpoch();
         } catch (fontErr) {
           console.warn(
-            "[Clypra:TemplateStore] Failed to preload template fonts:",
+            "[Videx:TemplateStore] Failed to preload template fonts:",
             fontErr,
           );
         }
       }
     } catch (err) {
       console.warn(
-        "[Clypra:TemplateStore] Preload templates and fonts failed:",
+        "[Videx:TemplateStore] Preload templates and fonts failed:",
         err,
       );
     }
@@ -374,7 +374,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
     set({
       selectedTemplate: null,
       customization: {
-        primaryText: "Clypra",
+        primaryText: "Videx",
         secondaryText: "",
         accentText: "",
       },

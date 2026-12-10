@@ -746,7 +746,7 @@ export class ProjectSession {
   private async _installNativePreviewStartupGate(runtime: RenderEngine): Promise<void> {
     try {
       const unlisten = await listen<{ stage?: string }>(
-        "clypra://native-playback-startup",
+        "videx://native-playback-startup",
         ({ payload }) => {
           if (payload.stage !== "first-native-frame-presented") return;
           runtime.setNativePreviewReady(true);

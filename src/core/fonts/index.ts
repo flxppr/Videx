@@ -1,5 +1,5 @@
 /**
- * Clypra Font System
+ * Videx Font System
  *
  * Single import point for all font-related utilities.
  *

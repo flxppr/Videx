@@ -1,6 +1,6 @@
 /**
  * Lightweight mock for legacy Pixi imports in external engine dependencies.
- * Pixi is no longer used in Clypra.
+ * Pixi is no longer used in Videx.
  */
 
 export class Filter {}

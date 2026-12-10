@@ -6,7 +6,7 @@ describe("useShortcutStore Presets & Conflict Detection", () => {
     useShortcutStore.getState().resetAll();
   });
 
-  it("initializes with Clypra default preset", () => {
+  it("initializes with Videx default preset", () => {
     const { activePreset, shortcuts } = useShortcutStore.getState();
     expect(activePreset).toBe("clypra");
     expect(shortcuts["split-at-playhead"].binding.key).toBe("s");
@@ -74,7 +74,7 @@ describe("useShortcutStore Presets & Conflict Detection", () => {
     expect(noConflict).toBeNull();
   });
 
-  it("resets all shortcuts back to Clypra defaults", () => {
+  it("resets all shortcuts back to Videx defaults", () => {
     useShortcutStore.getState().applyPreset("premiere");
     expect(useShortcutStore.getState().shortcuts["split-at-playhead"].binding.key).toBe("c");
 

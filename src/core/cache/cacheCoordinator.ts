@@ -1,7 +1,7 @@
 /**
  * CacheCoordinator — Centralized Memory & Eviction Authority
  *
- * Coordinates all independent in-memory caches across Clypra:
+ * Coordinates all independent in-memory caches across Videx:
  * • Audio PCM Waveforms (waveformCache)
  * • Video Frame LUTs & Filters (filterCache)
  * • Text Templates & Text Effects

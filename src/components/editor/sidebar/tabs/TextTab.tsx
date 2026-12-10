@@ -256,7 +256,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
             timeline.withBatch(() => {
               segments.forEach((seg: any) => {
                 // Whisper timestamps are relative to the audio file.
-                // In Clypra, we need to map them relative to the clip's start time on the timeline,
+                // In Videx, we need to map them relative to the clip's start time on the timeline,
                 // adjusting for any trimIn offsets.
                 const relativeStart = seg.start - mediaClip.trimIn;
 
@@ -437,7 +437,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
         }
       }
     } catch (err) {
-      console.error(`[Clypra:TextTab] Failed to load ${type} preview:`, err);
+      console.error(`[Videx:TextTab] Failed to load ${type} preview:`, err);
       cancelDownload(itemId);
 
       // Only project fallback if this item is still the active preview target
@@ -491,7 +491,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
             {
               id: fullEffect.id,
               name: fullEffect.name,
-              text: fullEffect.text || "CLYPRA",
+              text: fullEffect.text || "VIDEX",
               presetType: "effect",
               styleId: fullEffect.id,
               styleRevisionId: fullEffect.revisionId ?? (fullEffect as any).revision?.revisionId,
@@ -502,7 +502,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
             "text",
           );
         } catch (err) {
-          console.error("[Clypra:TextTab] Failed to load effect on first apply:", err);
+          console.error("[Videx:TextTab] Failed to load effect on first apply:", err);
           cancelDownload(itemId);
         }
       } else {
@@ -521,7 +521,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
             "text",
           );
         } catch (err) {
-          console.error("[Clypra:TextTab] Failed to load template on first apply:", err);
+          console.error("[Videx:TextTab] Failed to load template on first apply:", err);
           cancelDownload(itemId);
         }
       }
@@ -534,7 +534,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           {
             id: targetEffect.id,
             name: targetEffect.name,
-            text: targetEffect.text || "CLYPRA",
+            text: targetEffect.text || "VIDEX",
             presetType: "effect",
             styleId: targetEffect.id,
             styleRevisionId: targetEffect.revisionId ?? targetEffect.revision?.revisionId,
@@ -589,7 +589,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       {
         id: effect.id,
         name: effect.name,
-        text: text || "CLYPRA",
+        text: text || "VIDEX",
         presetType: "effect",
         styleId: effect.id,
         styleRevisionId: effect.revisionId ?? effect.revision?.revisionId,
@@ -806,7 +806,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                       "Stitching Subtitle Track..."}
                   </div>
                   <div className="text-[10px] text-text-muted">
-                    Please keep Clypra open. This process runs locally.
+                    Please keep Videx open. This process runs locally.
                   </div>
                 </div>
 

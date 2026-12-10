@@ -239,7 +239,7 @@ export const TextEffectsApi = {
   },
 
   /**
-   * Fetch and cache cloud caption templates published via Clypra Studio.
+   * Fetch and cache cloud caption templates published via Videx.
    * Leverages both Text Effects Studio (/text-effects/caption) and
    * Template Studio (/text-templates/caption).
    */

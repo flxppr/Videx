@@ -192,7 +192,7 @@ describe("Chromatic Aberration WYSIWYG Parity Contract", () => {
     });
   });
 
-  describe("Integration with Clypra Native Preview Pipeline", () => {
+  describe("Integration with Videx Native Preview Pipeline", () => {
     it("correctly serializes compositing.primitive ChromaticAberration into native request", () => {
       const layer = makeVideoLayer({
         effects: [

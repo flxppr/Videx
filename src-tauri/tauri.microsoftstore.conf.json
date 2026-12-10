@@ -10,6 +10,7 @@
   },
   "plugins": {
     "updater": {
+      "pubkey": "",
       "endpoints": []
     }
   }

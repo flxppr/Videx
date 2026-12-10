@@ -30,7 +30,7 @@ function makeTextLayer(
     opacity: 1,
     inTransition: false,
     blendMode: "normal",
-    text: "Clypra",
+    text: "Videx",
     fontFamily: "Inter",
     fontSize: 64,
     color: "#ffffff",
@@ -49,7 +49,7 @@ describe("native text raster compatibility", () => {
     useEffectsStore.setState({ definitions: {} });
   });
 
-  it("keeps identical Clypra Studio inputs cache-stable", () => {
+  it("keeps identical Videx inputs cache-stable", () => {
     expect(buildNativeTextRasterKey(makeTextLayer())).toBe(
       buildNativeTextRasterKey(makeTextLayer()),
     );
@@ -201,7 +201,7 @@ describe("browser-path concurrent rasterization race elimination", () => {
 
     const layer = makeTextLayer({
       layerId: "concurrent-layer-1",
-      text: "Concurrent Clypra Test",
+      text: "Concurrent Videx Test",
     });
     const key = buildNativeTextRasterKey(layer);
     const scene = {

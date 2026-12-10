@@ -230,7 +230,7 @@ describe("Template Instantiation via Compound Clip Reuse (§1, §2, §3)", () =>
       startTime: 12.0,
     });
 
-    // Run standard Clypra timeline compound clip expansion
+    // Run standard Videx timeline compound clip expansion
     const expanded = expandCompoundClips([compoundClip]);
 
     expect(expanded).toHaveLength(3);

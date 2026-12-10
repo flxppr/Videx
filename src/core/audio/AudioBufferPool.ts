@@ -1,5 +1,5 @@
 /**
- * Audio Buffer Pool — Clypra Core
+ * Audio Buffer Pool — Videx Core
  *
  * In-memory LRU cache for pre-decoded PCM AudioBuffer instances.
  * Guarantees zero IPC serialization and zero disk I/O bottlenecks during active playback.

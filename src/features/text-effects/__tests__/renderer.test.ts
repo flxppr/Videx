@@ -219,7 +219,7 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 
-describe("Clypra Text Effects Engine & Presets", () => {
+describe("Videx Text Effects Engine & Presets", () => {
   test("All mock effect definitions have unique IDs", () => {
     const ids = mockEffects.map((e) => e.id);
     const uniqueIds = new Set(ids);
@@ -247,7 +247,7 @@ describe("Clypra Text Effects Engine & Presets", () => {
 
     mockEffects.forEach((effect) => {
       expect(() => {
-        renderTextEffect(canvas, "Clypra Test", effect, 48);
+        renderTextEffect(canvas, "Videx Test", effect, 48);
       }).not.toThrow();
     });
   });

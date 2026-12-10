@@ -11,7 +11,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Clypra</DisplayName>
+    <DisplayName>Videx</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>A modern, open-source video editor with native performance and GPU-accelerated preview</Description>
@@ -26,9 +26,9 @@
   </Resources>
 
   <Applications>
-    <Application Id="Clypra" Executable="clypra.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Videx" Executable="videx.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Clypra"
+        DisplayName="Videx"
         Description="A modern, open-source video editor with native performance"
         BackgroundColor="#181818"
         Square150x150Logo="Assets\Square150x150Logo.png"

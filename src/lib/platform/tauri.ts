@@ -516,7 +516,7 @@ export function listenForNativeRasterEviction(
 export function listenForGpuReady(
   onReady: () => void,
 ): Promise<UnlistenFn> {
-  return listen<void>("clypra://gpu-ready", () => {
+  return listen<void>("videx://gpu-ready", () => {
     onReady();
   });
 }
@@ -528,7 +528,7 @@ export function listenForGpuReady(
 export function listenForGpuFailed(
   onFailed: (error: string) => void,
 ): Promise<UnlistenFn> {
-  return listen<string>("clypra://gpu-failed", (event) => {
+  return listen<string>("videx://gpu-failed", (event) => {
     onFailed(event.payload);
   });
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useMediaImport } from "@/hooks/useMediaImport";
+import { isSupportedMediaPath, useMediaImport } from "@/hooks/useMediaImport";
 import { useProjectStore } from "@/store/projectStore";
 import { platform } from "@/core/platform";
 import { toast } from "@/lib/toast";
@@ -32,6 +32,14 @@ describe("Finding 3.1: Corrupt & Unsupported Media Import Robustness", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useProjectStore.setState({ mediaAssets: [] });
+  });
+
+  it("recognizes supported media extensions without treating arbitrary files as images", () => {
+    expect(isSupportedMediaPath("/media/clip.MP4")).toBe(true);
+    expect(isSupportedMediaPath("/media/song.flac")).toBe(true);
+    expect(isSupportedMediaPath("/media/still.webp")).toBe(true);
+    expect(isSupportedMediaPath("/media/project.videx")).toBe(false);
+    expect(isSupportedMediaPath("/media/readme.txt")).toBe(false);
   });
 
   it("handles corrupt media files gracefully without crashing or creating bad assets", async () => {

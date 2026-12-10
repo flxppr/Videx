@@ -448,7 +448,7 @@ describe("buildNativeVideoProjectRequest", () => {
     const textLayer = {
       ...makeVideoLayer({ layerId: "title", clipId: "title", mediaId: "title", zIndex: 1 }),
       layerType: "text",
-      text: "Clypra Native Text",
+      text: "Videx Native Text",
       fontFamily: "Inter",
       fontSize: 48,
     } as never;
@@ -459,7 +459,7 @@ describe("buildNativeVideoProjectRequest", () => {
 
     expect(request?.layers[0].zIndex).toBe(0);
     expect(request?.textLayers).toBeDefined();
-    expect(request?.textLayers?.[0].text).toBe("Clypra Native Text");
+    expect(request?.textLayers?.[0].text).toBe("Videx Native Text");
   });
 
   it("propagates deterministic solid canvas backgrounds", () => {

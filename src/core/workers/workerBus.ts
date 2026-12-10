@@ -1,7 +1,7 @@
 /**
  * WorkerBus — Generic Request / Response Infrastructure
  *
- * Every new Web Worker client in Clypra builds on top of this class instead
+ * Every new Web Worker client in Videx builds on top of this class instead
  * of copy-pasting the pending-map pattern from TemplateRasterizerWorkerClient.
  *
  * What it provides

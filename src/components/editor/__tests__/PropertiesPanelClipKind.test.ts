@@ -87,7 +87,7 @@ const plainTextClip: TextClip = {
   ...baseClip,
   id: "text-1",
   kind: "text",
-  text: "Hello Clypra",
+  text: "Hello Videx",
   fontFamily: "Inter Variable",
   fontSize: 48,
   color: "#ffffff",
@@ -197,7 +197,7 @@ describe("isTextClip predicate", () => {
 
 describe("clipName resolution", () => {
   it("uses the text content for a plain text clip, truncated to 24 chars", () => {
-    expect(resolveClipName(plainTextClip, true, false, undefined)).toBe("Hello Clypra");
+    expect(resolveClipName(plainTextClip, true, false, undefined)).toBe("Hello Videx");
   });
 
   it("truncates long plain text to 24 characters", () => {
@@ -312,7 +312,7 @@ describe("regression: existing clip kinds still work correctly", () => {
   it("plain text clip: isTextClip true, text used as name", () => {
     expect(resolveIsTextClip(plainTextClip)).toBe(true);
     expect(resolveClipName(plainTextClip, true, false, undefined)).toBe(
-      "Hello Clypra",
+      "Hello Videx",
     );
   });
 

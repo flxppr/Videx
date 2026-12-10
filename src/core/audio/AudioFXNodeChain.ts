@@ -1,5 +1,5 @@
 /**
- * Audio FX Node Chain — Clypra Core
+ * Audio FX Node Chain — Videx Core
  *
  * Parametric DSP processing chain per active audio voice.
  * Encapsulates EQ, stereo panning, dynamics compression, volume automation keyframes,

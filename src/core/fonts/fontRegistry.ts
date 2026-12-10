@@ -1,5 +1,5 @@
 /**
- * Canonical Clypra Font Registry
+ * Canonical Videx Font Registry
  *
  * Single source of truth for all font metadata in the application.
  * Replaces the previously scattered data across:
@@ -40,7 +40,7 @@ export type FontStatus = "available" | "loading" | "loaded" | "missing" | "faile
 export type FontStyle = "normal" | "italic";
 
 /**
- * A logical font family in the Clypra registry.
+ * A logical font family in the Videx registry.
  * Keyed by `id` — a stable lowercase-kebab identifier.
  */
 export interface FontRecord {
@@ -393,7 +393,7 @@ const EMOJI_FONT_RECORD: FontRecord = {
 // ─── Master list ──────────────────────────────────────────────────────────────
 
 /**
- * All font records known to Clypra.
+ * All font records known to Videx.
  * Use the lookup maps below for performance-critical paths.
  */
 export const ALL_FONT_RECORDS: readonly FontRecord[] = [

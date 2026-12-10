@@ -2,14 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 
 export type AppLanguage = "en" | "zh-TW" | "zh-CN";
 
-const STORAGE_KEY = "clypra.language";
+const STORAGE_KEY = "videx.language";
 
 // English remains the source language. Keeping the translations here makes it
 // possible to localize legacy UI without coupling every component to i18n.
 const ZH_TW: Record<string, string> = {
   "Settings": "設定", "Appearance": "外觀", "Editor": "編輯器", "Shortcuts": "快捷鍵",
   "Auto-Captions": "自動字幕", "Storage & Cache": "儲存空間與快取", "About": "關於",
-  "Language": "語言", "Interface language": "介面顯示語言", "Choose the language used throughout Clypra": "選擇 Clypra 全介面使用的語言", "English": "English（英文）",
+  "Language": "語言", "Interface language": "介面顯示語言", "Choose the language used throughout Videx": "選擇 Videx 全介面使用的語言", "English": "English（英文）",
   "Traditional Chinese": "繁體中文", "Theme": "主題", "Font": "字型", "Custom Theme": "自訂主題",
   "Hide Editor": "隱藏編輯器", "Custom Theme Editor": "自訂主題編輯器", "Apply Custom Theme": "套用自訂主題",
   "Timeline": "時間軸", "Snap to grid": "對齊格線", "Clips snap to ruler ticks when dragging": "拖曳片段時對齊尺規刻度",
@@ -44,7 +44,7 @@ const ZH_TW: Record<string, string> = {
   "Enter subtitle text...": "輸入字幕文字…", "Start:": "開始：", "Duration:": "長度：",
   "No effects found": "找不到效果", "Try a different search or category": "請嘗試其他搜尋或分類",
   "No matching effects found": "找不到相符的效果", "Try searching for other styles": "請搜尋其他樣式",
-  "Software Update": "軟體更新", "Clypra is up to date": "Clypra 已是最新版本", "New Version Available": "有新版本可用",
+  "Software Update": "軟體更新", "Videx is up to date": "Videx 已是最新版本", "New Version Available": "有新版本可用",
   "Release Notes": "版本說明", "Downloading update...": "正在下載更新…", "Update Check Failed": "檢查更新失敗",
   "Back to Home": "返回首頁", "Undo": "復原", "Redo": "重做", "Undo (Cmd+Z)": "復原（Cmd+Z）",
   "Redo (Cmd+Shift+Z)": "重做（Cmd+Shift+Z）", "Swap selected clips (Ctrl+Shift+S)": "交換選取的片段（Cmd/Ctrl+Shift+S）",
@@ -61,7 +61,7 @@ const ZH_TW: Record<string, string> = {
   "Import theme from JSON file": "從 JSON 檔案匯入主題", "Export theme to JSON file": "將主題匯出為 JSON 檔案",
   "Copy all colors from selected base theme": "複製所選基底主題的所有色彩", "Reset to default dark theme": "重設為預設深色主題",
   "Search colors...": "搜尋色彩…", "A modern, native video editor built with Tauri, React, and FFmpeg. Designed for speed and creative freedom.": "以 Tauri、React 與 FFmpeg 打造的現代原生影片編輯器，兼顧速度與創作自由。",
-  "Auto-updates are only available in the desktop app.": "自動更新僅適用於桌面版應用程式。", "Keep Clypra running at peak performance.": "讓 Clypra 保持最佳效能。",
+  "Auto-updates are only available in the desktop app.": "自動更新僅適用於桌面版應用程式。", "Keep Videx running at peak performance.": "讓 Videx 保持最佳效能。",
   "Searching for newer releases...": "正在搜尋新版本…", "You are currently running the latest version.": "目前使用的是最新版本。",
   "The application will automatically restart once complete.": "完成後應用程式將自動重新啟動。", "An unknown error occurred.": "發生未知錯誤。",
   "Text Animations": "文字動畫", "Entrance": "進場", "Exit": "退場", "Duration": "持續時間", "Easing": "緩動",
@@ -89,7 +89,7 @@ const ZH_TW: Record<string, string> = {
   "Filter gaps & silence": "過濾空隙與靜音", "No audio or video clips found on the timeline. Drag some media onto the timeline first to transcribe them.": "時間軸上找不到音訊或影片片段。請先將媒體拖曳到時間軸再進行轉錄。",
   "Analyzing Audio Timeline...": "正在分析音訊時間軸…", "Transcribing Speech (Whisper Offline)...": "正在轉錄語語音（Whisper 離線）…",
   "Aligning Word Timestamps...": "正在對齊文字時間戳記…", "Stitching Subtitle Track...": "正在組合字幕軌…",
-  "Please keep Clypra open. This process runs locally.": "請保持 Clypra 開啟，此程序會在本機執行。", "Captions Generated Successfully!": "字幕已成功產生！",
+  "Please keep Videx open. This process runs locally.": "請保持 Videx 開啟，此程序會在本機執行。", "Captions Generated Successfully!": "字幕已成功產生！",
   "Geometric": "幾何", "Optical Distortion": "光學扭曲", "Temporal": "時間", "Particle Dissolve": "粒子溶解",
   "Light Based": "光線類", "Depth Based": "深度類", "Physics Simulated": "物理模擬", "Failed to load transitions": "無法載入轉場",
   "No matching transitions found": "找不到相符的轉場", "Select two clips or place playhead at a cut": "選取兩個片段，或將播放頭置於剪接點",
@@ -114,7 +114,7 @@ const ZH_TW: Record<string, string> = {
   "Download animated preview": "下載動態預覽",
   "VIDEO EDITOR": "影片編輯器", "Create something amazing": "創作令人驚豔的作品", "Record Screen & Camera": "錄製螢幕與攝影機",
   "Untitled Project": "未命名專案", "Today": "今天", "Yesterday": "昨天", "API Configuration": "API 設定",
-  "Clypra uses the Clypra API for text effects and templates. To enable these features": "Clypra 使用 Clypra API 提供文字效果與範本。若要啟用這些功能：",
+  "Videx uses the Videx API for text effects and templates. To enable these features": "Videx 使用 Videx API 提供文字效果與範本。若要啟用這些功能：",
   "Stickers": "貼圖", "Effects": "效果", "Filters": "濾鏡", "Captions": "字幕", "Safe Zones": "安全區域",
   "Standard": "標準", "Readable cadence": "可讀節奏", "System": "系統", "Classic dark": "經典深色",
   "Deep blue tones": "深藍色調", "Cool cyan accents": "冷色青綠點綴", "Natural green hues": "自然 green 綠色色調",
@@ -133,7 +133,7 @@ const ZH_TW: Record<string, string> = {
   "All models run locally on your device. Your audio never leaves your computer, ensuring complete privacy and offline functionality.": "所有模型都在你的裝置上執行，音訊不會離開電腦，可確保隱私與離線使用。",
   "An error occurred during the rendering and encoding process.": "算圖與編碼過程中發生錯誤。", "App Cache": "應用程式快取",
   "App cache, WebView, GPU, and IndexedDB": "應用程式快取、WebView、GPU 與 IndexedDB", "Apply to all captions": "套送到所有字幕",
-  "Audio Library Cache": "音訊庫快取", "Audio published from Clypra Studio will appear here after API cache refresh.": "從 Clypra Studio 發布的音訊會在 API 快取更新後顯示於此。",
+  "Audio Library Cache": "音訊庫快取", "Audio published from Videx will appear here after API cache refresh.": "從 Videx 發布的音訊會在 API 快取更新後顯示於此。",
   "Auto-Captions Configuration": "自動字幕設定", "Auto-detect works well for most content. Set a language explicitly to improve accuracy for accented speech or mixed-language content.": "自動偵測適用於大多數內容；明確指定語言可提高口音或混合語言內容的準確度。",
   "Auto-saving…": "正在自動儲存…", "Average Speed": "平均速度", "Background Box": "背景方塊", "Blur Radius": "模糊半徑",
   "Border Radius": "圓角半徑", "Box Color": "方塊色彩", "Broadcast styles to all clips on this track": "將樣式套用到此軌道的所有片段",
@@ -202,7 +202,7 @@ const ZH_TW: Record<string, string> = {
 // to refine wording for mainland usage (e.g. 软件 vs 软体).
 const ZH_CN: Record<string, string> = {
   "Settings": "设置", "Appearance": "外观", "Editor": "编辑器", "Shortcuts": "快捷键", "Auto-Captions": "自动字幕", "Storage & Cache": "保存空间与缓存",
-  "About": "关于", "Language": "语言", "Interface language": "接口显示语言", "Choose the language used throughout Clypra": "选择 Clypra 全接口使用的语言", "English": "English（英文）", "Traditional Chinese": "繁体中文",
+  "About": "关于", "Language": "语言", "Interface language": "接口显示语言", "Choose the language used throughout Videx": "选择 Videx 全接口使用的语言", "English": "English（英文）", "Traditional Chinese": "繁体中文",
   "Theme": "主题", "Font": "字体", "Custom Theme": "自订主题", "Hide Editor": "隐藏编辑器", "Custom Theme Editor": "自订主题编辑器", "Apply Custom Theme": "套用自订主题",
   "Timeline": "时间轴", "Snap to grid": "对齐格线", "Clips snap to ruler ticks when dragging": "拖曳片段时对齐尺规刻度", "Magnetic snap": "磁性吸附", "Snap clips to playhead and other clip edges": "将片段吸附到播放头或其他片段边缘", "Sequence Settings": "串行设置",
   "Aspect ratio": "画面比例", "Canvas dimensions for export": "导出画面的尺寸比例", "Frame rate": "影格率", "Frames per second for this project": "此项目每秒影格数", "Defaults": "默认值", "Auto-save": "自动保存",
@@ -221,7 +221,7 @@ const ZH_CN: Record<string, string> = {
   "Screen Capture Enabled": "已激活屏幕截取", "Microphone Source": "麦克风来源", "No microphone devices found.": "找不到麦克风设备。", "Recording Audio Only": "仅录制音频", "Transcription Language": "转录语言",
   "Search languages...": "搜索语言…", "Whisper Models": "Whisper 模型", "Local Auto-Captions": "本机自动字幕", "Caption settings": "字幕设置", "Delete Caption": "删除字幕", "Enter subtitle text...": "输入字幕文本…",
   "Start:": "开始：", "Duration:": "长度：", "No effects found": "找不到效果", "Try a different search or category": "请尝试其他搜索或分类", "No matching effects found": "找不到相符的效果", "Try searching for other styles": "请搜索其他样式",
-  "Software Update": "软件更新", "Clypra is up to date": "Clypra 已是最新版本", "New Version Available": "有新版本可用", "Release Notes": "版本说明", "Downloading update...": "正在下载更新…", "Update Check Failed": "检查更新失败",
+  "Software Update": "软件更新", "Videx is up to date": "Videx 已是最新版本", "New Version Available": "有新版本可用", "Release Notes": "版本说明", "Downloading update...": "正在下载更新…", "Update Check Failed": "检查更新失败",
   "Back to Home": "返回首页", "Undo": "复原", "Redo": "重做", "Undo (Cmd+Z)": "复原（Cmd+Z）", "Redo (Cmd+Shift+Z)": "重做（Cmd+Shift+Z）", "Swap selected clips (Ctrl+Shift+S)": "交换选取的片段（Cmd/Ctrl+Shift+S）",
   "Delete left at playhead (Q)": "删除播放头左侧（Q）", "Delete right at playhead (W)": "删除播放头右侧（W）", "Split all at playhead (S)": "在播放头分割全部（S）", "Ripple mode (R) - Affects drag, trim, and delete operations": "连动模式（R）— 影响拖曳、修剪与删除操作", "Delete selected clip(s)": "删除选取的片段", "Duplicate selected clip(s) (Cmd/Ctrl+D)": "拷贝选取的片段（Cmd/Ctrl+D）",
   "Close gaps": "关闭空隙", "Closed timeline gaps": "已关闭时间轴空隙", "No clips under playhead to split": "播放头下没有可分割的片段", "No clips to delete left at playhead": "播放头左侧没有可删除的片段", "No clips to delete right at playhead": "播放头右侧没有可删除的片段", "Zoom out timeline": "缩小时间轴",
@@ -229,7 +229,7 @@ const ZH_CN: Record<string, string> = {
   "Play playback": "开始播放", "Base:": "基底：", "Dark": "深色", "Midnight": "午夜", "Ocean": "海洋", "Forest": "森林",
   "Midnight Carbon": "午夜碳黑", "Ember Studio": "余烬工作室", "Forest Console": "森林控制台", "Slate Noir": "石板黑", "Rose Cut": "玫瑰切面", "Import theme from JSON file": "从 JSON 文件导入主题",
   "Export theme to JSON file": "将主题导出为 JSON 文件", "Copy all colors from selected base theme": "拷贝所选基底主题的所有色彩", "Reset to default dark theme": "重设为缺省深色主题", "Search colors...": "搜索色彩…", "A modern, native video editor built with Tauri, React, and FFmpeg. Designed for speed and creative freedom.": "以 Tauri、React 与 FFmpeg 打造的现代原生视频编辑器，兼顾速度与创作自由。", "Auto-updates are only available in the desktop app.": "自动更新仅适用于桌面版应用程序。",
-  "Keep Clypra running at peak performance.": "让 Clypra 保持最佳性能。", "Searching for newer releases...": "正在搜索新版本…", "You are currently running the latest version.": "目前使用的是最新版本。", "The application will automatically restart once complete.": "完成后应用程序将自动重新启动。", "An unknown error occurred.": "发生未知错误。", "Text Animations": "文本动画",
+  "Keep Videx running at peak performance.": "让 Videx 保持最佳性能。", "Searching for newer releases...": "正在搜索新版本…", "You are currently running the latest version.": "目前使用的是最新版本。", "The application will automatically restart once complete.": "完成后应用程序将自动重新启动。", "An unknown error occurred.": "发生未知错误。", "Text Animations": "文本动画",
   "Entrance": "进场", "Exit": "退场", "Duration": "持续时间", "Easing": "缓动", "Linear": "线性", "Ease In": "缓入",
   "Ease Out": "缓出", "Ease In-Out": "缓入缓出", "Animations preview during playback": "动画会在播放时预览", "Plain Text": "纯文本", "Text Effect": "文本效果", "Template": "范本",
   "Press a key...": "按下按键…", "Reset All": "全部重设", "Keyboard Shortcuts": "键盘快捷键", "Transform": "变形", "Position": "位置", "Scale": "缩放",
@@ -244,7 +244,7 @@ const ZH_CN: Record<string, string> = {
   "Mono": "等宽", "Aesthetic": "美感", "Life": "生活", "Failed to load filters": "无法加载滤镜", "No matching filters found": "找不到相符的滤镜", "Try another category or search": "请尝试其他分类或搜索",
   "Failed to add filter": "无法添加滤镜", "No approved audio yet": "尚无已核准的音频", "Add to Timeline": "加入时间轴", "Download & Add": "下载并加入", "No internet connection.": "没有网络连接。", "No favorite templates saved.": "尚未保存最爱范本。",
   "Updating templates library...": "正在更新范本库…", "No matching templates found": "找不到相符的范本", "Try searching other categories": "请搜索其他分类", "Auto Caption Generator": "自动字幕产生器", "Generate highly accurate captions automatically from the audio tracks in your project timeline. Powered by local speech recognition models.": "使用本机语音辨识模型，从项目时间轴的音轨自动产生高准确度字幕。", "Filter gaps & silence": "过滤空隙与静音",
-  "No audio or video clips found on the timeline. Drag some media onto the timeline first to transcribe them.": "时间轴上找不到音频或视频片段。请先将媒体拖曳到时间轴再进行转录。", "Analyzing Audio Timeline...": "正在分析音频时间轴…", "Transcribing Speech (Whisper Offline)...": "正在转录语语音（Whisper 脱机）…", "Aligning Word Timestamps...": "正在对齐文本时间戳记…", "Stitching Subtitle Track...": "正在组合字幕轨…", "Please keep Clypra open. This process runs locally.": "请保持 Clypra 打开，此进程会在本机运行。",
+  "No audio or video clips found on the timeline. Drag some media onto the timeline first to transcribe them.": "时间轴上找不到音频或视频片段。请先将媒体拖曳到时间轴再进行转录。", "Analyzing Audio Timeline...": "正在分析音频时间轴…", "Transcribing Speech (Whisper Offline)...": "正在转录语语音（Whisper 脱机）…", "Aligning Word Timestamps...": "正在对齐文本时间戳记…", "Stitching Subtitle Track...": "正在组合字幕轨…", "Please keep Videx open. This process runs locally.": "请保持 Videx 打开，此进程会在本机运行。",
   "Captions Generated Successfully!": "字幕已成功产生！", "Geometric": "几何", "Optical Distortion": "光学扭曲", "Temporal": "时间", "Particle Dissolve": "粒子溶解", "Light Based": "光线类",
   "Depth Based": "深度类", "Physics Simulated": "物理仿真", "Failed to load transitions": "无法加载转场", "No matching transitions found": "找不到相符的转场", "Select two clips or place playhead at a cut": "选取两个片段，或将播放头置于剪接点", "Add transition to timeline": "将转场加入时间轴",
   "No stickers found": "找不到贴图", "Add sticker to timeline": "将贴图加入时间轴", "Download sticker": "下载贴图", "Whisper Model Required": "需要 Whisper 模型", "Generating...": "正在产生…", "Auto-Generate Captions": "自动产生字幕",
@@ -256,7 +256,7 @@ const ZH_CN: Record<string, string> = {
   "Delete marker": "删除标记", "Link clips": "链接片段", "Waveform unavailable": "无法显示波形", "Waveform unavailable for this format": "此格式无法显示波形", "Pack track (remove gaps)": "压缩轨道（移除空隙）", "Pack track - remove all unprotected gaps": "压缩轨道 — 移除所有未受保护的空隙",
   "Click to rebind": "按一下以重新设置", "Reset to default": "重设为默认值", "Delete model": "删除模型", "Close sheet": "关闭面板", "Click to rename project": "按一下重命名项目", "Save Name": "保存名称",
   "Dismiss": "关闭", "Dismiss update notification": "关闭更新通知", "Download and install update": "下载并安装更新", "Download animated preview": "下载动态预览", "VIDEO EDITOR": "视频编辑器", "Create something amazing": "创作令人惊艳的作品",
-  "Record Screen & Camera": "录制屏幕与摄影机", "Untitled Project": "未命名项目", "Today": "今天", "Yesterday": "昨天", "API Configuration": "API 设置", "Clypra uses the Clypra API for text effects and templates. To enable these features": "Clypra 使用 Clypra API 提供文本效果与范本。若要激活这些功能：",
+  "Record Screen & Camera": "录制屏幕与摄影机", "Untitled Project": "未命名项目", "Today": "今天", "Yesterday": "昨天", "API Configuration": "API 设置", "Videx uses the Videx API for text effects and templates. To enable these features": "Videx 使用 Videx API 提供文本效果与范本。若要激活这些功能：",
   "Stickers": "贴图", "Effects": "效果", "Filters": "滤镜", "Captions": "字幕", "Safe Zones": "安全区域", "Standard": "标准",
   "Readable cadence": "可读节奏", "System": "系统", "Classic dark": "经典深色", "Deep blue tones": "深蓝色调", "Cool cyan accents": "冷色青绿点缀", "Natural green hues": "自然 green 绿色色调",
   "Professional broadcast-grade cold precision": "专业广播级 cold 冷调精准风格", "Warm creative workspace": "温暖的创作工作空间", "Low eye strain terminal aesthetic": "低眼睛负担的终端机美学", "Maximum neutrality broadcast interface": "高度中性的广播接口", "Modern approachable aesthetic": "现代且亲和的美学风格", "Restore Unsaved Session?": "要复原未保存的工作阶段吗？",
@@ -265,7 +265,7 @@ const ZH_CN: Record<string, string> = {
   "Saving project": "正在保存项目", "Stopping preview": "正在停止预览", "Cleaning up resources": "正在清理资源", "Resetting state": "正在重设状态", "Error Closing Project": "关闭项目时发生错误", "Some cleanup steps failed. Please check the console for details.": "部分清理步骤失败，请查看主控台以取得详细信息。",
   "Saving": "正在保存", "and cleaning up...": "并清理资源…", "Force Close": "强制关闭", "A new version has been released on GitHub": "GitHub 已发布新版本", "Active Videos": "作用中的视频", "Active model:": "使用中的模型：",
   "Add clips to the timeline before exporting.": "请先将片段加入时间轴再导出。", "Add media to the timeline": "将媒体加入时间轴", "Add template to timeline": "将范本加入时间轴", "Add text effect to timeline": "将文本效果加入时间轴", "Added": "已加入", "All models run locally on your device. Your audio never leaves your computer, ensuring complete privacy and offline functionality.": "所有模型都在你的设备上运行，音频不会离开电脑，可确保隐私与脱机使用。",
-  "An error occurred during the rendering and encoding process.": "算图与编码过程中发生错误。", "App Cache": "应用程序缓存", "App cache, WebView, GPU, and IndexedDB": "应用程序缓存、WebView、GPU 与 IndexedDB", "Apply to all captions": "套送到所有字幕", "Audio Library Cache": "音频库缓存", "Audio published from Clypra Studio will appear here after API cache refresh.": "从 Clypra Studio 发布的音频会在 API 缓存更新后显示于此。",
+  "An error occurred during the rendering and encoding process.": "算图与编码过程中发生错误。", "App Cache": "应用程序缓存", "App cache, WebView, GPU, and IndexedDB": "应用程序缓存、WebView、GPU 与 IndexedDB", "Apply to all captions": "套送到所有字幕", "Audio Library Cache": "音频库缓存", "Audio published from Videx will appear here after API cache refresh.": "从 Videx 发布的音频会在 API 缓存更新后显示于此。",
   "Auto-Captions Configuration": "自动字幕设置", "Auto-detect works well for most content. Set a language explicitly to improve accuracy for accented speech or mixed-language content.": "自动侦测适用于大多数内容；明确指定语言可提高口音或混合语言内容的准确度。", "Auto-saving…": "正在自动保存…", "Average Speed": "平均速度", "Background Box": "背景方块", "Blur Radius": "模糊半径",
   "Border Radius": "圆角半径", "Box Color": "方块色彩", "Broadcast styles to all clips on this track": "将样式套用到此轨道的所有片段", "Cache:": "缓存：", "Cached Audio Files": "已缓存的音频文件", "Cached Text Effects": "已缓存的文本效果",
   "Canvas": "画布", "Check console (F12) for details": "请查看主控台（F12）以取得详细信息", "Checking FFmpeg…": "正在检查 FFmpeg…", "Clear Audio Cache": "清除音频缓存", "Clear Local Cache": "清除本机缓存", "Clear cached data to free up disk space or resolve performance issues.": "清除缓存数据以释放磁盘空间或解决性能问题。",

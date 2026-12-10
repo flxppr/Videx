@@ -127,7 +127,7 @@ describe("NativeCore Contract & Serialization Invariants", () => {
         videoLayers: [],
         textLayers: [
           {
-            text: "Hello Clypra Native Text",
+            text: "Hello Videx Native Text",
             fontId: "Inter Variable",
             fontSize: 48,
             letterSpacing: 1.5,
@@ -157,7 +157,7 @@ describe("NativeCore Contract & Serialization Invariants", () => {
 
     expect(request.project.textLayers).toBeDefined();
     expect(request.project.textLayers?.length).toBe(1);
-    expect(request.project.textLayers?.[0].text).toBe("Hello Clypra Native Text");
+    expect(request.project.textLayers?.[0].text).toBe("Hello Videx Native Text");
     expect(request.project.textLayers?.[0].color).toEqual([1, 0.5, 0.2, 1]);
     expect(request.project.textLayers?.[0].textAlign).toBe("center");
   });

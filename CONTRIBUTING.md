@@ -267,7 +267,7 @@ Look for issues labeled `good first issue`:
 
 - **Questions**: Use [GitHub Discussions](https://github.com/AIEraDev/clypra/discussions)
 - **Bugs**: Open an [Issue](https://github.com/AIEraDev/clypra/issues)
-- **Chat**: Join our [Discord](https://discord.gg/clypra) (community channel)
+- **Questions**: Open a discussion or issue on [Videx on GitHub](https://github.com/flxppr/Videx/issues)
 - **Security**: Email security@clypra.com (do not open public issues)
 
 ## Recognition

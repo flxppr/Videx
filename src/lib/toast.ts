@@ -1,5 +1,5 @@
 /**
- * Clypra Toast Notification System
+ * Videx Toast Notification System
  * Powered by Sonner (https://sonner.emilkowal.ski/)
  *
  * Provides a unified, accessible, and high-performance toast mechanism

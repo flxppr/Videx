@@ -1,7 +1,7 @@
 /**
  * PreviewLayoutManager
  *
- * Professional layout management engine for the Clypra Program Preview.
+ * Professional layout management engine for the Videx Program Preview.
  *
  * Responsibilities:
  * 1. Aspect ratio preservation across all standard sequence formats (16:9, 9:16, 1:1, 4:3, 21:9).

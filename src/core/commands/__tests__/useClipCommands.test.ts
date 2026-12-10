@@ -39,7 +39,7 @@ describe("useClipCommands hook dynamic shortcut and state resolution", () => {
   it("updates shortcut labels when active shortcut preset changes", () => {
     const { result } = renderHook(() => useClipCommands("clip-1", "track-1"));
 
-    // Clypra default for split-selected-at-playhead is Ctrl/Cmd+K -> formatBinding returns ⌘ K (or Ctrl K)
+    // Videx default for split-selected-at-playhead is Ctrl/Cmd+K -> formatBinding returns ⌘ K (or Ctrl K)
     const splitDefault = result.current.resolvedCommands.find((r) => r.command.id === "clip.splitAtPlayhead")!;
     expect(splitDefault.shortcutLabel).toContain("K");
 

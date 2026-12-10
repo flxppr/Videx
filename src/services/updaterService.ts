@@ -102,7 +102,7 @@ export async function installDownloadedUpdate(updateObject: Update): Promise<voi
   await updateObject.install();
 }
 
-const DISMISSED_VERSION_KEY = "clypra:dismissed_update_version";
+const DISMISSED_VERSION_KEY = "videx:dismissed_update_version";
 
 function getDismissedVersion(): string | null {
   try {

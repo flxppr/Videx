@@ -1,8 +1,8 @@
 /**
- * Clypra Golden Project Manifest Generator
+ * Videx Golden Project Manifest Generator
  *
  * Defines the canonical 2-minute (120-second) production project exercising
- * all core Clypra subsystems: mixed 4K/1080p/vertical/AV1 video, multi-track audio
+ * all core Videx subsystems: mixed 4K/1080p/vertical/AV1 video, multi-track audio
  * with rubber bands, plain text, text effects, text templates, and animated stickers.
  */
 
@@ -401,7 +401,7 @@ export function createGoldenProjectBundle(fixturesDir: string): GoldenProjectBun
       rotation: 0,
       kind: "text",
       role: "text",
-      text: "Clypra Production Demo",
+      text: "Videx Production Demo",
       fontFamily: "Inter Variable",
       fontSize: 64,
       fontWeight: "700",
@@ -502,7 +502,7 @@ export function createGoldenProjectBundle(fixturesDir: string): GoldenProjectBun
       templateId: "lower-third-broadcast",
       templateControlValues: {
         headline: "Abdulkabir Musa",
-        subline: "Lead Engineer @ Clypra Studio",
+        subline: "Lead Engineer @ Videx",
         accentColor: "#6366F1",
       },
     },
@@ -564,7 +564,7 @@ export function createGoldenProjectBundle(fixturesDir: string): GoldenProjectBun
   // 6. Project Manifest Metadata
   const project: Project = {
     id: "golden-project-rc1",
-    name: "Clypra RC1 Golden Production Project",
+    name: "Videx RC1 Golden Production Project",
     createdAt: 1790035200000,
     updatedAt: 1790035200000,
     aspectRatio: "16:9",

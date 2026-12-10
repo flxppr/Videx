@@ -430,7 +430,7 @@ function getStyleRasterIdentity(layer: EvaluatedTextLayer): string | undefined {
 }
 
 /**
- * This key deliberately follows the inputs consumed by the Clypra Studio
+ * This key deliberately follows the inputs consumed by the Videx
  * text engine. It is used for native upload caching. Layout dimensions affect
  * wrapping and therefore remain in the key; placement and presentation
  * controls are compositor uniforms and deliberately do not.
@@ -849,7 +849,7 @@ export function _clearTextLayoutMetricsCache(): void {
 }
 
 /**
- * Rasterize one evaluated text layer through the exact Clypra Studio engine
+ * Rasterize one evaluated text layer through the exact Videx engine
  * path used by the native text bridge. The returned bitmap is positioned in
  * project space including the same effect bleed as the browser renderer.
  */

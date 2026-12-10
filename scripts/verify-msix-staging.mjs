@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/verify-msix-staging.mjs
 // Validates Microsoft Store configuration, MSIX AppxManifest template,
-// and icon asset requirements for Clypra's Microsoft Store release pipeline.
+// and icon asset requirements for Videx's Microsoft Store release pipeline.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -24,7 +24,7 @@ function assert(condition, message) {
 }
 
 console.log("============================================================");
-console.log(" Clypra Microsoft Store MSIX Configuration & Asset Validator");
+console.log(" Videx Microsoft Store MSIX Configuration & Asset Validator");
 console.log("============================================================\n");
 
 // 1. Verify tauri.microsoftstore.conf.json
@@ -101,7 +101,7 @@ try {
   let renderedManifest = fs.readFileSync(manifestPath, "utf8");
   renderedManifest = renderedManifest
     .replace("__VERSION__", quadVer)
-    .replace("__PACKAGE_NAME__", "AIEraDev.Clypra")
+    .replace("__PACKAGE_NAME__", "Videx.Editor")
     .replace("__PUBLISHER_ID__", "CN=TEST-PUBLISHER-ID")
     .replace("__PUBLISHER_DISPLAY_NAME__", "AIEraDev");
 

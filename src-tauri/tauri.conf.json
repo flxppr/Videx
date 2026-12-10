@@ -1,19 +1,19 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Clypra",
+  "productName": "Videx",
   "version": "1.5.3",
-  "identifier": "com.deenminder.clypra",
+  "identifier": "com.videx.editor",
   "build": {
-    "beforeDevCommand": "npm run ensure:sidecars && npm run dev",
+    "beforeDevCommand": "npm run ensure:ffmpeg && npm run ensure:sidecars && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run ensure:sidecars && npm run build",
+    "beforeBuildCommand": "npm run ensure:ffmpeg && npm run ensure:sidecars && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
         "label": "main",
-        "title": "Clypra",
+        "title": "Videx",
         "width": 1100,
         "height": 720,
         "minWidth": 1100,
@@ -51,7 +51,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "AIEraDev",
+    "publisher": "Videx Contributors",
     "createUpdaterArtifacts": true,
     "externalBin": ["bin/ffmpeg", "bin/ffprobe"],
     "icon": [
@@ -68,10 +68,8 @@
   },
   "plugins": {
     "updater": {
-      "endpoints": [
-        "https://github.com/AIEraDev/clypra/releases/latest/download/latest.json"
-      ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdCOUZCOEM1RDBDN0NBOUIKUldTYnlzZlF4YmlmZXpMSUI4ZGJveW1xVFRIeDMza25NMlg0R2xmdFJNaTVLTHBmdVlYejFFc2oK"
+      "pubkey": "",
+      "endpoints": []
     }
   }
 }

@@ -5,7 +5,7 @@
  * - Preview uses a direct WebKit video stream (zero latency, no WKWebView compositing bugs).
  * - Mic VU meter uses Web Audio API on the stream's audio track (no duplicate getUserMedia).
  * - Recording captures via MediaRecorder directly from the active live stream (no restart hitch).
- * - Post-recording processing delegates to Clypra's native Rust FFmpeg backend
+ * - Post-recording processing delegates to Videx's native Rust FFmpeg backend
  *   (`process_camera_recording`) for instant hardware-accelerated aspect ratio cropping
  *   (9:16, 1:1, 4:3, 16:9), selfie-mirroring (hflip), and clean MP4 faststart export.
  */

@@ -61,7 +61,7 @@ export function TextEffectGrid({ searchQuery = "", onAddToTimeline }: TextEffect
       {
         id: effect.id,
         name: effect.name,
-        text: effect.text || "CLYPRA",
+        text: effect.text || "VIDEX",
         presetType: "effect",
         styleId: effect.id,
         styleRevisionId: effect.revisionId ?? effect.revision?.revisionId,
@@ -204,7 +204,7 @@ export function TextEffectGrid({ searchQuery = "", onAddToTimeline }: TextEffect
   const convertToEffectDefinition = (item: any): TextEffectDefinition => {
     return {
       ...item,
-      text: "CLYPRA",
+      text: "VIDEX",
       description: item.description || "",
       tags: item.tags || [],
       font: {

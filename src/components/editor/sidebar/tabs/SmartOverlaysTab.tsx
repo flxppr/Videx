@@ -52,7 +52,7 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       id: item.id,
       name: item.name,
       category: item.clipData.overlayType,
-      description: "Custom overlay cached from Clypra Studio",
+      description: "Custom overlay cached from Videx",
       defaultContent: item.clipData.content,
       style: item.clipData.style,
       isCustom: true
@@ -153,7 +153,7 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           </a>
         </div>
         <p className="text-xs text-text-muted">
-          AI speech-intent graphic overlays &amp; disk-cached templates designed in Clypra Studio.
+          AI speech-intent graphic overlays &amp; disk-cached templates designed in Videx.
         </p>
       </div>
 

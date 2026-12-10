@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Discord Community
-    url: https://discord.gg/clypra
-    about: Join our Discord for questions and discussions
+  - name: Videx on GitHub
+    url: https://github.com/flxppr/Videx/issues
+    about: Report a bug or ask a question on GitHub
   - name: Documentation
-    url: https://github.com/AIEraDev/Clypra/tree/master/docs
+    url: https://github.com/flxppr/Videx/tree/master/docs
     about: Check the documentation for help
