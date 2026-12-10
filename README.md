@@ -1,144 +1,61 @@
-# Clypra
+# Videx
 
-<div align="center">
+Videx is a lightweight, offline-first Windows desktop video editor built with React, TypeScript, Tauri 2, Rust, FFmpeg, and wgpu. It keeps media local and focuses on a precise multitrack timeline, native preview, cinematic typography, and automatic lyric synchronization.
 
-![Clypra Showcase Banner](public/clypra.jpg)
+## What already exists
 
-**Professional video editing—free and open source forever.**
+- Native Tauri/Rust media pipeline with FFmpeg-backed metadata, thumbnails, audio decoding, and export.
+- Multitrack timeline with clip commands, trimming, splitting, snapping, zooming, undo/redo, and persistence/recovery.
+- Native/wgpu preview paths, waveform workers, transitions, text/effect rendering, and local Whisper caption generation.
+- Automatic lyric sync: paste lyrics (or load `.lrc`), and Videx aligns them to the song's vocals with local Whisper, producing timed, karaoke-ready lyric lines. LRC import/export included.
+- Captions: correction tools, and a broadcast mode that applies a caption's styling to every caption at once.
+- Visual keyframes: keyframe markers on the timeline (click to select, right-click to delete) and snapping to keyframes.
+- Motion tracking: pick a tracking target in the inspector and see it on the preview.
+- Effect stacks with per-effect enable/disable, ordering and reset; transition editing with undo; volume automation at the playhead.
+- ElevenLabs voiceover (text-to-speech) and voice isolation, using your own ElevenLabs API key.
+- Project templates, Save and Render buttons in the top bar, and a searchable, filterable media library.
+- Local project storage and recovery. Remote catalogs are optional and disabled by default.
 
-A hardware-accelerated video editor built on Rust, Tauri v2, and React 19. Sub-10ms frame decoding, GPU-native rendering, and a frame-accurate timeline — all free and open source under MIT.
+## Windows development setup
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md) [![GitHub issues](https://img.shields.io/github/issues/AIEraDev/clypra)](https://github.com/AIEraDev/clypra/issues) [![GitHub stars](https://img.shields.io/github/stars/AIEraDev/clypra)](https://github.com/AIEraDev/clypra/stargazers) [![GitHub Sponsors](https://img.shields.io/github/sponsors/AIEraDev?label=Sponsors&logo=githubsponsors&color=EA4AAA)](SPONSORS.md)
+Prerequisites:
 
-[Features](#key-features) • [Architecture](#architecture) • [⚡ Performance Telemetry](#-production-performance-telemetry--privacy) • [Installation](#installation) • [Development](#development) • [Contributing](CONTRIBUTING.md)
+- Windows 11 x64
+- Visual Studio with the MSVC toolchain and Windows SDK
+- Node.js 20+ and npm
+- Stable Rust (`x86_64-pc-windows-msvc`)
 
-</div>
+Install JavaScript dependencies and start the app:
 
----
-
-## Overview
-
-Clypra is a **free, open-source video editor** (MIT License) with professional-grade features. Everything is 100% free and open source—no watermarks, no paywalls, no feature limits, and no subscriptions required.
-
-### Supported Platforms
-
-- **Desktop**: macOS (Apple Silicon & Intel), Windows 10/11, Linux
-- **Mobile**: iOS & Android (via Capacitor)
-
----
-
-## Key Features
-
-- 🎬 **Multi-Track Timeline & Editing** — Frame-accurate trimming, multi-layer track arrangement, and complete undo/redo history.
-- ⚡ **Hardware-Accelerated Engine** — Sub-10ms decoding latency powered by native Rust, GPU decoding (VideoToolbox, D3D11VA, VAAPI), and FFmpeg.
-- 🎵 **High-Fidelity Audio & Waveforms** — Real-time peak + RMS waveform rendering, frame-accurate AV sync, and clip volume controls.
-- 🎨 **Text & Visual Compositing** — Custom text styling, animated overlays, filters, and real-time canvas previews.
-- 📦 **Multi-Format Import & Export** — Support for MP4, MOV, WebM, MKV, MP3, WAV, PNG, and high-quality ProRes/H.264 export.
-- 🛡️ **Zero-Overhead Performance Telemetry** — Production-only frame timing analysis to optimize driver compatibility and cross-OS rendering with zero PII.
-
----
-
-## ⚡ Production Performance Telemetry & Privacy
-
-To ensure stutter-free 60 FPS playback and diagnose edge-case GPU driver regressions across diverse hardware configurations, Clypra includes a lightweight, non-blocking telemetry collector:
-
-- **What We Collect**: High-level numerical timings (decode $\mu$s, compose $\mu$s, P95 seek latency, dropped frame counts, OS family, and GPU vendor/model).
-- **Strict Privacy (Zero PII)**: Zero video frames, media assets, project titles, file paths, or personal user identities are ever accessed or sent.
-- **Adaptive Sampling**: Smooth 60 FPS playback is sampled at 1%, while dropped frames ($>5\%$) and driver fallbacks are captured at 100% to isolate regressions without impacting playback frame pacing.
-- **Analysis Hub**: Aggregated performance metrics are analyzed by engineers in the [Clypra Studio Admin Console](https://github.com/AIEraDev/clypra-studio) (`/studio/admin`).
-
-For technical details, see the [Performance Telemetry Specification](docs/performance-telemetry.md).
-
----
-
-## Architecture
-
-Clypra is built with a native Rust/Tauri v2 core for hardware video operations, coupled with a React 19 frontend.
-
-```
-┌────────────────────────────────────────────────────────────┐
-│                    Frontend (React/TS)                     │
-│  ┌──────────────┐  ┌───────────────┐  ┌─────────────────┐  │
-│  │  Timeline UI │  │ Preview Canvas│  │ Filmstrip Cache │  │
-│  └──────┬───────┘  └──────┬────────┘  └────────┬────────┘  │
-│         └─────────────────┴────────────────────┘           │
-│                           │                                │
-│                    Tauri IPC Layer                         │
-└───────────────────────────┼────────────────────────────────┘
-                            │
-┌───────────────────────────┼────────────────────────────────┐
-│                  Backend (Rust/FFmpeg)                     │
-│         ┌─────────────────┴──────────────────┐             │
-│         │     Decoder Pool (LRU Cache)       │             │
-│         │  (VideoToolbox / D3D11VA / VAAPI)  │             │
-│         └─────────────┬────────────────────┬─┘             │
-│         ┌─────────────▼────────┐  ┌────────▼──────────┐    │
-│         │  Frame Decoder       │  │  Export Pipeline  │    │
-│         └──────────────────────┘  └───────────────────┘    │
-└────────────────────────────────────────────────────────────┘
-```
-
-For performance benchmarks and technical deep-dives, see the
-[Clypra Runtime Performance Architecture](docs/clypra-runtime-performance-architecture.md),
-[Native Performance Contract](docs/performance-contract.md), the
-[Performance Telemetry Specification](docs/performance-telemetry.md), and the
-[Program Preview Performance Runbook](docs/program-preview-performance-runbook.md).
-
----
-
-## Installation
-
-Download pre-built binaries from [Latest Releases](https://github.com/AIEraDev/Clypra/releases/latest).
-
-- **macOS (Homebrew)**: `brew install AIEraDev/tap/clypra` or download `Clypra-universal.dmg`.
-- **Windows**: Download and run `Clypra-x64.msi`.
-- **Linux**: Download `Clypra-x86_64.AppImage` (`chmod +x` and run).
-
----
-
-## Development
-
-### Prerequisites
-
-- Node.js 18+ & npm
-- Rust 1.70+ (`rustup`)
-- FFmpeg 6.0+ with development headers
-
-### Quick Start
-
-```bash
-# Clone repository
-git clone https://github.com/AIEraDev/clypra.git
-cd clypra
-
-# Install dependencies
+```powershell
 npm install
-
-# Setup environment variables
-cp .env.example .env
-
-# Run development mode
 npm run tauri dev
 ```
 
-### Repository Structure
+The Tauri preflight provisions the pinned static FFmpeg development libraries through vcpkg and a pinned LLVM/libclang runtime for `bindgen`. Runtime `ffmpeg.exe` and `ffprobe.exe` sidecars remain separate from the development libraries.
 
-- `src/` — React 19 + TypeScript frontend (UI, timeline, canvas renderer, Zustand state).
-- `src-tauri/` — Native Rust backend (FFmpeg decoder pool, hardware acceleration, Tauri IPC commands).
+Useful checks:
 
-### Scripts & Testing
-
-```bash
-npm test                 # Run frontend tests
-cd src-tauri && cargo test # Run Rust backend tests
-npx tsc --noEmit         # Type check
-npm run format           # Format codebase
+```powershell
+npm run ensure:ffmpeg
+npm run ensure:sidecars
+npm run build
+cargo check --manifest-path src-tauri/Cargo.toml
+npm test
 ```
 
----
+## Offline-first behavior
 
-## Contributing & License
+Local import, timeline editing, playback, transcription, and export do not require an account or remote service. Optional remote catalogs can be configured with `VITE_API_BASE_URL`; there is no default endpoint. Performance diagnostics and crash diagnostics are always retained locally and are never uploaded automatically. ElevenLabs voiceover and voice isolation only contact ElevenLabs when you run them; the API key is kept in local app settings, never in `.videx` project files.
 
-- **Contributing**: Contributions are welcome! Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for guidelines and code standards.
-- **License**: Clypra is open source under the [MIT License](./LICENSE). FFmpeg dependencies are licensed under LGPL v2.1+.
-- **Sponsorship**: Help sustain Clypra by sponsoring on [GitHub Sponsors](https://github.com/sponsors/AIEraDev) or reading [`SPONSORS.md`](./SPONSORS.md).
+## Repository layout
+
+- `src/` — React/TypeScript UI, timeline, stores, workers, rendering, and project logic.
+- `src-tauri/` — Tauri commands, native preview/audio/media processing, and export.
+- `crates/` — reusable native rendering/core crates.
+- `scripts/` — Windows/Unix setup, sidecar validation, packaging, and checks.
+- `PROGRESS.md` — current implementation status, test results, blockers, and next work.
+
+## License
+
+Videx is open source under the MIT License. FFmpeg dependencies are licensed according to their upstream licenses, including LGPL components where applicable.
