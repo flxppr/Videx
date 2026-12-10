@@ -121,6 +121,56 @@ describe("Text Layer Evaluation", () => {
     if (layer.layerType === "text") expect(layer.text).toBe("");
   });
 
+  it("evaluates Whisper word timestamps into deterministic karaoke runs", () => {
+    const textClip: TextClip = {
+      id: "karaoke-text",
+      kind: "text",
+      trackId: "t1",
+      mediaId: "",
+      startTime: 2,
+      duration: 4,
+      trimIn: 0,
+      trimOut: 4,
+      x: 100,
+      y: 200,
+      width: 800,
+      height: 100,
+      opacity: 1,
+      rotation: 0,
+      text: "Hello world",
+      fontSize: 48,
+      fontFamily: "Inter",
+      color: "#ffffff",
+      fontWeight: "bold",
+      fontStyle: "normal",
+      align: "center",
+      valign: "middle",
+      lineHeight: 1.2,
+      letterSpacing: 0,
+      paddingX: 16,
+      paddingY: 16,
+      words: [
+        { word: "Hello", start: 0, end: 0.5 },
+        { word: "world", start: 0.5, end: 1 },
+      ],
+      captionKaraokeStyle: {
+        activeColor: "#facc15",
+        spokenColor: "#ffffff",
+        upcomingColor: "#777777",
+      },
+    };
+
+    const scene = evaluateScene(2.75, [textClip], tracks, [], project);
+    const layer = scene.visualLayers[0];
+    expect(layer.layerType).toBe("text");
+    if (layer.layerType === "text") {
+      expect(layer.runs).toEqual([
+        { text: "Hello ", highlighted: false, color: "#ffffff" },
+        { text: "world", highlighted: true, color: "#facc15" },
+      ]);
+    }
+  });
+
   it("uses cached text effect font when styled clip has no explicit font family", () => {
     useEffectsStore.setState({
       definitions: {

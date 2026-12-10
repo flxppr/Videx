@@ -4,6 +4,8 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import type { TransitionTimelineItem } from "@/types";
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
+import { useHistoryStore } from "@/store/historyStore";
+import { UpdateTransitionCommand } from "@/core/history/commands/TransitionCommands";
 
 
 interface TransitionIndicatorProps {
@@ -22,8 +24,21 @@ export const TransitionIndicator: React.FC<TransitionIndicatorProps> = ({ transi
   const updateTransition = useTimelineStore((s) => s.updateTransition);
 
   const [isDragging, setIsDragging] = useState(false);
-  const dragStartRef = useRef<{ x: number; originalDuration: number; originalStartTime: number } | null>(null);
+  const dragStartRef = useRef<{
+    x: number;
+    originalDuration: number;
+    originalStartTime: number;
+    before: TransitionTimelineItem;
+  } | null>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
+  const transitionRef = useRef(transition);
+  const fromClipRef = useRef(fromClip);
+  const toClipRef = useRef(toClip);
+  const cutPointRef = useRef(fromClip ? fromClip.startTime + fromClip.duration : 0);
+  transitionRef.current = transition;
+  fromClipRef.current = fromClip;
+  toClipRef.current = toClip;
+  cutPointRef.current = fromClip ? fromClip.startTime + fromClip.duration : 0;
 
   const isSelected = selectedTransitionId === transition.id;
 
@@ -35,9 +50,6 @@ export const TransitionIndicator: React.FC<TransitionIndicatorProps> = ({ transi
   const width = right - left;
 
   // Calculate the cut point (where clips meet)
-  const cutPoint = fromClip.startTime + fromClip.duration;
-
-
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
@@ -49,6 +61,7 @@ export const TransitionIndicator: React.FC<TransitionIndicatorProps> = ({ transi
       x: e.clientX,
       originalDuration: transition.placement.duration,
       originalStartTime: transition.placement.startTime,
+      before: JSON.parse(JSON.stringify(transition)) as TransitionTimelineItem,
     };
     setIsDragging(true);
     indicatorRef.current?.setPointerCapture(e.pointerId);
@@ -68,18 +81,18 @@ export const TransitionIndicator: React.FC<TransitionIndicatorProps> = ({ transi
       let newDuration = dragStartRef.current.originalDuration + deltaTime;
 
       // Clamp duration to min/max and clip constraints
-      const maxDurationByFromClip = fromClip ? fromClip.duration : MAX_TRANSITION_DURATION;
-      const maxDurationByToClip = toClip ? toClip.duration : MAX_TRANSITION_DURATION;
+      const maxDurationByFromClip = fromClipRef.current?.duration ?? MAX_TRANSITION_DURATION;
+      const maxDurationByToClip = toClipRef.current?.duration ?? MAX_TRANSITION_DURATION;
       const maxDuration = Math.min(maxDurationByFromClip, maxDurationByToClip, MAX_TRANSITION_DURATION);
 
       newDuration = Math.max(MIN_TRANSITION_DURATION, Math.min(newDuration, maxDuration));
 
       // Update transition - keep it centered at the cut point
-      const newStartTime = cutPoint - newDuration / 2;
+      const newStartTime = cutPointRef.current - newDuration / 2;
 
-      updateTransition(transition.id, {
+      updateTransition(transitionRef.current.id, {
         placement: {
-          ...transition.placement,
+          ...transitionRef.current.placement,
           duration: newDuration,
           startTime: newStartTime,
         },
@@ -87,20 +100,46 @@ export const TransitionIndicator: React.FC<TransitionIndicatorProps> = ({ transi
     };
 
     const handlePointerUp = () => {
+      const drag = dragStartRef.current;
+      if (drag) {
+        const after = useTimelineStore
+          .getState()
+          .transitions.find((item) => item.id === transitionRef.current.id);
+        if (
+          after &&
+          (after.placement.duration !== drag.before.placement.duration ||
+            after.placement.startTime !== drag.before.placement.startTime)
+        ) {
+          useHistoryStore
+            .getState()
+            .execute(new UpdateTransitionCommand(drag.before, after, "Resize Transition"));
+        }
+      }
       setIsDragging(false);
       dragStartRef.current = null;
     };
 
     document.addEventListener("pointermove", handlePointerMove);
     document.addEventListener("pointerup", handlePointerUp);
-    document.addEventListener("pointercancel", handlePointerUp);
+    const handlePointerCancel = () => {
+      const drag = dragStartRef.current;
+      if (drag) {
+        updateTransition(drag.before.id, {
+          placement: drag.before.placement,
+        });
+      }
+      setIsDragging(false);
+      dragStartRef.current = null;
+    };
+
+    document.addEventListener("pointercancel", handlePointerCancel);
 
     return () => {
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerup", handlePointerUp);
-      document.removeEventListener("pointercancel", handlePointerUp);
+      document.removeEventListener("pointercancel", handlePointerCancel);
     };
-  }, [isDragging, pixelsPerSecond, transition.id, fromClip, toClip, cutPoint, updateTransition]);
+  }, [isDragging, pixelsPerSecond, transition.id, updateTransition]);
 
   return (
     <div

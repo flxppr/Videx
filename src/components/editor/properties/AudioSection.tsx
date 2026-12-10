@@ -4,6 +4,7 @@ import type { AudioChannelMode, AudioDownmixMode, Clip } from "@/types";
 import { dbToLinearGain, getClipAudioProperties } from "@/types/audio";
 import { PropertySlider } from "./primitives/PropertySlider";
 import { PropertySection } from "./primitives/PropertySection";
+import { getPlaybackClock } from "@/hooks/usePlaybackClock";
 
 interface AudioSectionProps {
   selectedClip: Clip;
@@ -32,6 +33,8 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
   const fadeIn = clampFade(audio.fadeIn.duration);
   const fadeOut = clampFade(audio.fadeOut.duration);
   const keyframes = audio.volumeKeyframes;
+  const audibleVolumeRef = React.useRef(volume > 0 ? volume : 1);
+  if (volume > 0) audibleVolumeRef.current = volume;
   const channelMapText = audio.channelConfig.channelMap?.join(", ") ?? "";
 
   const updateKeyframes = useCallback(
@@ -40,12 +43,21 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
   );
 
   const addKeyframe = useCallback(() => {
-    const time = Math.round((selectedClip.duration / 2) * 100) / 100;
-    const gain = keyframes.length > 0
-      ? keyframes[keyframes.length - 1].gain
-      : 1;
-    updateKeyframes([...keyframes, { id: `audio-kf-${Date.now()}`, time, gain, easing: "linear" }]);
-  }, [keyframes, selectedClip.duration, updateKeyframes]);
+    const time = Math.max(
+      0,
+      Math.min(
+        selectedClip.duration,
+        Math.round((getPlaybackClock().time - selectedClip.startTime) * 100) / 100,
+      ),
+    );
+    const existing = keyframes.find((keyframe) => Math.abs(keyframe.time - time) <= 0.01);
+    const gain = existing?.gain ?? keyframes[keyframes.length - 1]?.gain ?? volume;
+    updateKeyframes(
+      existing
+        ? keyframes.map((keyframe) => keyframe.id === existing.id ? { ...keyframe, gain } : keyframe)
+        : [...keyframes, { id: `audio-kf-${Date.now()}`, time, gain, easing: "linear" }],
+    );
+  }, [keyframes, selectedClip.duration, selectedClip.startTime, updateKeyframes, volume]);
 
   const handleVolumeChange = useCallback(
     (newVolume: number) => {
@@ -63,7 +75,7 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
   );
 
   const toggleMute = useCallback(() => {
-    handleVolumeChange(isMuted ? 1.0 : 0);
+    handleVolumeChange(isMuted ? audibleVolumeRef.current : 0);
   }, [handleVolumeChange, isMuted]);
 
   return (
@@ -256,7 +268,7 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
             <button
               onClick={addKeyframe}
               className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-accent hover:bg-accent/10"
-              title="Add a volume keyframe at the clip midpoint"
+              title="Add a volume keyframe at the current playhead"
             >
               <Plus className="h-3 w-3" /> Add
             </button>

@@ -140,6 +140,16 @@ export class UpdateTransitionCommand implements Command {
     );
   }
 
+  merge(next: Command): Command | null {
+    if (!(next instanceof UpdateTransitionCommand)) return null;
+    if (next.beforeTransition.id !== this.afterTransition.id) return null;
+    return new UpdateTransitionCommand(
+      this.beforeTransition,
+      next.afterTransition,
+      this.label,
+    );
+  }
+
   toJSON(): Record<string, any> {
     return {
       type: "UpdateTransition",

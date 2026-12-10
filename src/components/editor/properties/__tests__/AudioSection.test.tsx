@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { AudioSection } from "../AudioSection";
 import type { Clip } from "@/types";
 
+vi.mock("@/hooks/usePlaybackClock", () => ({
+  getPlaybackClock: () => ({ time: 1 }),
+}));
+
 const baseAudioClip: Clip = {
   id: "audio-1",
   kind: "audio",
@@ -51,6 +55,29 @@ describe("AudioSection", () => {
     fireEvent.change(screen.getByLabelText("Keyframe kf level"), { target: { value: "50" } });
 
     expect(handleUpdate).toHaveBeenCalledWith("volumeKeyframes", [{ id: "kf", time: 0.5, gain: 0.5 }]);
+  });
+
+  it("adds volume automation at the current playhead without duplicating a point", () => {
+    const handleUpdate = vi.fn();
+    const keyframes = [{ id: "kf", time: 1, gain: 0.75 }];
+    render(<AudioSection selectedClip={{ ...baseAudioClip, volumeKeyframes: keyframes }} handleUpdate={handleUpdate} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /volume automation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /add/i }));
+
+    expect(handleUpdate).toHaveBeenCalledWith("volumeKeyframes", keyframes);
+  });
+
+  it("uses the current volume when creating the first automation point", () => {
+    const handleUpdate = vi.fn();
+    render(<AudioSection selectedClip={{ ...baseAudioClip, volume: 0.4 }} handleUpdate={handleUpdate} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /volume automation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /add/i }));
+
+    expect(handleUpdate).toHaveBeenCalledWith("volumeKeyframes", [
+      expect.objectContaining({ time: 1, gain: 0.4 }),
+    ]);
   });
 
   it("exposes channel routing and pitch preservation controls", () => {

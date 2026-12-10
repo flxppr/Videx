@@ -29,7 +29,7 @@ describe("Behind Subject Layer Synthesis", () => {
     duration: 10,
   };
 
-  // In Clypra's timeline, Track index 0 is the topmost track in UI (overlay layer),
+  // In Videx's timeline, Track index 0 is the topmost track in UI (overlay layer),
   // while higher track indices are lower background layers.
   const tracks: Track[] = [
     { id: "t1", type: "text", name: "Text Track", muted: false, locked: false, visible: true, height: 56 },

@@ -110,4 +110,36 @@ describe("Transition Commands — Full-Snapshot Undo/Redo", () => {
     expect(undone.transitions[0].renderer).toBe("cross-dissolve");
     expect(undone.epoch).toBe(3);
   });
+
+  it("coalesces rapid duration edits into one undoable transition edit", () => {
+    const journal = new CommandJournal({
+      enableCoalescing: true,
+      coalescingWindowMs: 1000,
+    });
+    const stateWithTransition = {
+      transitions: [sampleTransition],
+      epoch: 1,
+    };
+    const first = {
+      ...sampleTransition,
+      placement: { ...sampleTransition.placement, duration: 1.5 },
+    };
+    const second = {
+      ...first,
+      placement: { ...first.placement, duration: 2 },
+    };
+
+    const afterFirst = journal.execute(
+      new UpdateTransitionCommand(sampleTransition, first),
+      stateWithTransition,
+    );
+    const afterSecond = journal.execute(
+      new UpdateTransitionCommand(first, second),
+      afterFirst,
+    );
+
+    expect(afterSecond.transitions[0].placement.duration).toBe(2);
+    expect(journal.undo(afterSecond).transitions[0].placement.duration).toBe(1);
+    expect(journal.redo(journal.undo(afterSecond)).transitions[0].placement.duration).toBe(2);
+  });
 });

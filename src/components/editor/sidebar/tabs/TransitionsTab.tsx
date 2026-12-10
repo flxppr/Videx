@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Wand2, Plus, AlertCircle } from "lucide-react";
+import { Wand2, Plus, AlertCircle, Search, X, Check } from "lucide-react";
 import type { TabProps } from "../types";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -33,6 +33,7 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const [transitions, setTransitions] = useState<TransitionAsset[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Get selection state from stores
   const selectedClipIds = useUIStore((s) => s.selectedClipIds);
@@ -60,13 +61,26 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   }, [activeCategory]);
 
   // Filter transitions based on category
-  const filteredTransitions = useMemo(() => transitions, [transitions]);
+  const filteredTransitions = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return transitions;
+    return transitions.filter((transition) =>
+      [transition.name, transition.description, ...(transition.tags ?? [])]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query)),
+    );
+  }, [searchQuery, transitions]);
 
   // Check if transition can be applied: requires 2 selected clips OR playhead at a cut
   const canApplyTransition = useMemo(() => {
     // Case 1: Exactly 2 clips selected
     if (selectedClipIds.length === 2) {
-      return true;
+      const selected = clips.filter((clip) => selectedClipIds.includes(clip.id));
+      if (selected.length !== 2 || selected[0].trackId !== selected[1].trackId) return false;
+      const track = tracks.find((item) => item.id === selected[0].trackId);
+      if (!track || track.type === "audio" || track.locked) return false;
+      const [left, right] = [...selected].sort((a, b) => a.startTime - b.startTime);
+      return right.startTime - (left.startTime + left.duration) <= 0.001;
     }
 
     // Case 2: Playhead at a cut between two adjacent clips
@@ -99,6 +113,25 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
               {category.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="border-b border-border/50 p-1">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search transitions"
+            aria-label="Search transitions"
+            className="h-7 w-full rounded border border-border bg-surface-app pl-7 pr-7 text-[11px] text-text-primary outline-none placeholder:text-text-muted focus:border-accent/70 focus:ring-1 focus:ring-accent/30"
+          />
+          {searchQuery && <button type="button" aria-label="Clear transition search" onClick={() => setSearchQuery("")} className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text-primary"><X className="h-3 w-3" /></button>}
+        </div>
+        <div className="mt-1 flex items-center justify-between text-[10px] text-text-muted">
+          <span>{canApplyTransition ? (selectedClipIds.length === 2 ? "Compatible clips selected" : "Playhead is at a cut") : "Select two adjacent clips or place the playhead at a cut"}</span>
+          {canApplyTransition && <span className="inline-flex items-center gap-1 text-accent"><Check className="h-3 w-3" /> Ready</span>}
         </div>
       </div>
 

@@ -377,8 +377,12 @@ export function evaluateTimelineScene(
         evalTime,
         clip.startTime,
         clip.duration,
-        textClip.entranceAnimation,
-        textClip.exitAnimation,
+        textClip.entranceAnimation?.keyframeDriven
+          ? undefined
+          : textClip.entranceAnimation,
+        textClip.exitAnimation?.keyframeDriven
+          ? undefined
+          : textClip.exitAnimation,
         frameDuration,
       );
 
@@ -400,6 +404,12 @@ export function evaluateTimelineScene(
             text:
               word.word + (wordIndex < textClip.words!.length - 1 ? " " : ""),
             highlighted: karaokeTime >= word.start && karaokeTime < word.end,
+            color:
+              karaokeTime >= word.start && karaokeTime < word.end
+                ? textClip.captionKaraokeStyle?.activeColor
+                : karaokeTime >= word.end
+                  ? textClip.captionKaraokeStyle?.spokenColor
+                  : textClip.captionKaraokeStyle?.upcomingColor,
           }))
         : undefined;
 
@@ -587,7 +597,7 @@ export function evaluateTimelineScene(
           type: "video_effect" as const,
           renderer: fx.renderer || fx.effectId || fx.id,
           parameters: { ...(fx.params || {}), name: fx.name },
-          intensity: normalizeEffectIntensity(fx.intensity),
+          intensity: fx.enabled === false ? 0 : normalizeEffectIntensity(fx.intensity),
           localTime: Math.max(0, offset - (fx.startTime || 0)),
         })),
         ...activeEffectClips.map((fxClip) => ({

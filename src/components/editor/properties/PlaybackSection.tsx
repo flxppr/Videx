@@ -21,6 +21,7 @@ import { PropertySection } from "./primitives/PropertySection";
 
 interface PlaybackSectionProps {
   selectedClip: Clip;
+  handleUpdate?: (key: string, value: any) => void;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -57,8 +58,18 @@ const SPEED_PRESETS = [
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export const PlaybackSection: React.FC<PlaybackSectionProps> = ({ selectedClip }) => {
+export const PlaybackSection: React.FC<PlaybackSectionProps> = ({ selectedClip, handleUpdate }) => {
   const updateClip = useTimelineStore((s) => s.updateClip);
+  const applyUpdate = useCallback(
+    (updates: Partial<Clip>) => {
+      if (handleUpdate) {
+        Object.entries(updates).forEach(([key, value]) => handleUpdate(key, value));
+      } else {
+        updateClip(selectedClip.id, updates);
+      }
+    },
+    [handleUpdate, selectedClip.id, updateClip],
+  );
 
   const speed = effectiveSpeed(selectedClip);
   const reversed = isReversed(selectedClip);
@@ -72,9 +83,9 @@ export const PlaybackSection: React.FC<PlaybackSectionProps> = ({ selectedClip }
       const mapping: PlaybackMapping = reversed
         ? { kind: "reverse", speed: newSpeed }
         : { kind: "normal", speed: newSpeed };
-      updateClip(selectedClip.id, { playbackMapping: mapping });
+      applyUpdate({ playbackMapping: mapping });
     },
-    [selectedClip.id, reversed, updateClip],
+    [applyUpdate, reversed],
   );
 
   // ── Toggle reverse ────────────────────────────────────────────────────────
@@ -86,8 +97,8 @@ export const PlaybackSection: React.FC<PlaybackSectionProps> = ({ selectedClip }
 
     const nextKind = reversed ? "normal" : "reverse";
     const mapping: PlaybackMapping = { kind: nextKind, speed: currentSpeed };
-    updateClip(selectedClip.id, { playbackMapping: mapping });
-  }, [selectedClip, reversed, frozen, updateClip]);
+      applyUpdate({ playbackMapping: mapping });
+  }, [selectedClip, reversed, frozen, applyUpdate]);
 
   // ── Toggle freeze frame ───────────────────────────────────────────────────
 
@@ -95,7 +106,7 @@ export const PlaybackSection: React.FC<PlaybackSectionProps> = ({ selectedClip }
     if (frozen) {
       // Un-freeze: return to normal 1× playback
       const mapping: PlaybackMapping = { kind: "normal", speed: 1 };
-      updateClip(selectedClip.id, { playbackMapping: mapping });
+      applyUpdate({ playbackMapping: mapping });
       return;
     }
 
@@ -106,14 +117,14 @@ export const PlaybackSection: React.FC<PlaybackSectionProps> = ({ selectedClip }
     });
 
     const mapping: PlaybackMapping = { kind: "freeze", atSourceTime: sourceTime };
-    updateClip(selectedClip.id, { playbackMapping: mapping });
-  }, [selectedClip, frozen, updateClip]);
+    applyUpdate({ playbackMapping: mapping });
+  }, [selectedClip, frozen, applyUpdate]);
 
   // ── Reset to 1× normal ────────────────────────────────────────────────────
 
   const handleReset = useCallback(() => {
-    updateClip(selectedClip.id, { playbackMapping: { kind: "normal", speed: 1 } });
-  }, [selectedClip.id, updateClip]);
+    applyUpdate({ playbackMapping: { kind: "normal", speed: 1 } });
+  }, [applyUpdate]);
 
   const speedLabel = frozen
     ? "Frozen"

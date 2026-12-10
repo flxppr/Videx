@@ -6,6 +6,7 @@
 
 export { MoveClipCommand } from "./MoveClipCommand";
 export { DeleteClipCommand, AddClipCommand } from "./DeleteClipCommand";
+export { GeneratedAudioCommand } from "./GeneratedAudioCommand";
 export { RippleDeleteCommand } from "./RippleDeleteCommand";
 export { RippleDeleteRangeCommand } from "./RippleDeleteRangeCommand";
 export { TrimClipCommand } from "./TrimClipCommand";
@@ -15,12 +16,13 @@ export { UpdateClipCommand } from "./UpdateClipCommand";
 export { AddTrackCommand, DeleteTrackCommand, ToggleTrackPropertyCommand } from "./TrackCommands";
 export { TransformClipCommand } from "./TransformCommand";
 export { InsertGapCommand, RemoveGapCommand, ResizeGapCommand, ToggleGapProtectionCommand } from "./GapCommands";
-export { AddTransitionCommand, DeleteTransitionCommand } from "./TransitionCommands";
+export { AddTransitionCommand, DeleteTransitionCommand, UpdateTransitionCommand } from "./TransitionCommands";
 export { InsertEditCommand } from "./InsertEditCommand";
 export { DetachAudioCommand } from "./DetachAudioCommand";
 export { UnlinkAudioCommand, RelinkAudioCommand } from "./UnlinkAudioCommand";
 export { GroupClipsCommand, UngroupClipsCommand, validateGroupSelection } from "./CompoundClipCommands";
 export { DuplicateClipsCommand } from "./DuplicateClipCommand";
+export { TrackingSnapshotCommand } from "./TrackingCommands";
 export { SwapClipsCommand } from "./SwapClipsCommand";
 export { TimelineDragCommand, buildTimelineDragCommand, buildTimelineDragResult } from "./TimelineDragCommand";
 export {
@@ -31,6 +33,7 @@ export {
   RemoveCaptionCueCommand,
   UpdateCaptionCueCommand,
   BatchUpdateCaptionCuesCommand,
+  CaptionTimelineSnapshotCommand,
 } from "./CaptionCommands";
 export {
   AddStickerCommand,

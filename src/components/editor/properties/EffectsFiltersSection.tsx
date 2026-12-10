@@ -1,5 +1,5 @@
 import React, { useCallback } from "react";
-import { Sparkles, SlidersHorizontal, Trash2, Filter } from "lucide-react";
+import { Sparkles, SlidersHorizontal, Trash2, Filter, Eye, EyeOff, RotateCcw, ChevronUp, ChevronDown } from "lucide-react";
 import type { Clip } from "@/types";
 import { PropertySlider } from "./primitives/PropertySlider";
 import { PropertySection } from "./primitives/PropertySection";
@@ -49,6 +49,30 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
     [appliedEffects, handleUpdate]
   );
 
+  const toggleEffect = useCallback(
+    (effectId: string) => {
+      handleUpdate(
+        "effects",
+        appliedEffects.map((effect) =>
+          effect.id === effectId ? { ...effect, enabled: effect.enabled === false } : effect,
+        ),
+      );
+    },
+    [appliedEffects, handleUpdate],
+  );
+
+  const moveEffect = useCallback(
+    (effectId: string, direction: -1 | 1) => {
+      const index = appliedEffects.findIndex((effect) => effect.id === effectId);
+      const nextIndex = index + direction;
+      if (index < 0 || nextIndex < 0 || nextIndex >= appliedEffects.length) return;
+      const next = [...appliedEffects];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      handleUpdate("effects", next);
+    },
+    [appliedEffects, handleUpdate],
+  );
+
   const hasFilter = !!appliedFilter;
   const hasEffects = appliedEffects.length > 0;
 
@@ -88,6 +112,13 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
               onChange={handleFilterIntensityChange}
               compact
             />
+            <button
+              type="button"
+              onClick={() => handleUpdate("filter", { ...appliedFilter, intensity: 1 })}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset intensity
+            </button>
           </div>
         </PropertySection>
       )}
@@ -96,7 +127,7 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
       {hasEffects && (
         <PropertySection title="Video Effects" icon={<Sparkles className="w-3.5 h-3.5 text-accent-soft" />}>
           <div className="space-y-4">
-            {appliedEffects.map((effect) => (
+            {appliedEffects.map((effect, index) => (
               <div
                 key={effect.id}
                 className="space-y-2 border-b border-border/30 pb-3 last:border-0 last:pb-0"
@@ -108,13 +139,28 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
                     </p>
                     <p className="text-[10px] text-text-muted mt-0.5">Render Effect</p>
                   </div>
-                  <button
-                    onClick={() => removeEffect(effect.id)}
-                    className="w-7 h-7 rounded-md bg-surface-raised hover:bg-red-500/10 text-text-muted hover:text-red-400 flex items-center justify-center transition-all cursor-pointer border border-transparent hover:border-red-500/20"
-                    title="Remove Effect"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleEffect(effect.id)}
+                      className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${effect.enabled === false ? "bg-surface-raised text-text-muted" : "bg-accent/10 text-accent"}`}
+                      title={effect.enabled === false ? "Enable effect" : "Disable effect"}
+                      aria-label={effect.enabled === false ? `Enable ${effect.name || "effect"}` : `Disable ${effect.name || "effect"}`}
+                    >
+                      {effect.enabled === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                    <button type="button" onClick={() => moveEffect(effect.id, -1)} disabled={index === 0} className="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text-primary disabled:opacity-30" title="Move effect up" aria-label="Move effect up"><ChevronUp className="h-3 w-3" /></button>
+                    <button type="button" onClick={() => moveEffect(effect.id, 1)} disabled={index === appliedEffects.length - 1} className="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text-primary disabled:opacity-30" title="Move effect down" aria-label="Move effect down"><ChevronDown className="h-3 w-3" /></button>
+                    <button
+                      type="button"
+                      onClick={() => removeEffect(effect.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md bg-surface-raised text-text-muted transition-all hover:border-red-500/20 hover:bg-red-500/10 hover:text-red-400"
+                      title="Remove effect"
+                      aria-label={`Remove ${effect.name || "effect"}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <PropertySlider
@@ -127,6 +173,13 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
                   onChange={(val) => handleEffectIntensityChange(effect.id, val)}
                   compact
                 />
+                <button
+                  type="button"
+                  onClick={() => handleUpdate("effects", appliedEffects.map((item) => item.id === effect.id ? { ...item, intensity: 1, enabled: true, keyframes: undefined } : item))}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                >
+                  <RotateCcw className="h-3 w-3" /> Reset
+                </button>
               </div>
             ))}
           </div>
