@@ -177,6 +177,11 @@ export class TauriPlatformAdapter implements PlatformInterface {
     return invoke("get_or_create_preview_video", { path: toNativePath(path) });
   }
 
+  async readFile(path: string): Promise<Uint8Array> {
+    const { readFile } = await import("@tauri-apps/plugin-fs");
+    return readFile(toNativePath(path));
+  }
+
   async saveRecording(fileName: string, data: Uint8Array): Promise<string> {
     const { writeFile, mkdir, exists } = await import("@tauri-apps/plugin-fs");
     const { appLocalDataDir, join } = await import("@tauri-apps/api/path");

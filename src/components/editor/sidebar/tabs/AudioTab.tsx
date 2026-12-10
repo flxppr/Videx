@@ -27,6 +27,7 @@ import { useUIStore } from "@/store/uiStore";
 import type { TabProps } from "../types";
 import type { MediaAsset } from "@/types";
 import { platform } from "@/core/platform";
+import { ElevenLabsTtsPanel } from "./ElevenLabsTtsPanel";
 
 export const AudioTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -88,6 +89,7 @@ export const AudioTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
 
   return (
     <>
+      <ElevenLabsTtsPanel />
       <div
         className="flex gap-1 overflow-x-auto scrollbar-none border-b border-border p-1"
         style={{ scrollbarWidth: "none" }}
@@ -132,7 +134,7 @@ export const AudioTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
               No approved audio yet
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              Audio published from Clypra Studio will appear here after API
+              Audio published from Videx will appear here after API
               cache refresh.
             </p>
           </div>
@@ -270,8 +272,8 @@ const AudioItem: React.FC<AudioItemProps> = ({ item, onAddToTimeline }) => {
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-accent/20 to-accent/10">
             <img
-              src="/clypra.svg"
-              alt="Clypra"
+              src="/videx.svg"
+              alt="Videx"
               className="w-8 h-8 object-contain opacity-60"
             />
           </div>

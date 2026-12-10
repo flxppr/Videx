@@ -462,6 +462,12 @@ export class CapacitorPlatformAdapter implements PlatformInterface {
     return undefined;
   }
 
+  async readFile(path: string): Promise<Uint8Array> {
+    const response = await fetch(this.convertFileSrc(path));
+    if (!response.ok) throw new Error(`Unable to read media file (${response.status}).`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
   async saveRecording(fileName: string, data: Uint8Array): Promise<string> {
     const { Filesystem, Directory } = await import("@capacitor/filesystem");
     const base64Data = btoa(

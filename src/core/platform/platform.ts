@@ -73,6 +73,7 @@ export interface PlatformInterface {
 
   // Media Processing
   getMediaMetadata(path: string): Promise<VideoMetadata>;
+  readFile(path: string): Promise<Uint8Array>;
   extractPosterFrame(path: string, duration: number, dpr: number): Promise<string>;
   extractAudioArtwork(path: string): Promise<string | undefined>;
   getOrCreatePreviewVideo?(path: string): Promise<string>;
@@ -92,5 +93,5 @@ export const getPlatformType = (): PlatformType => {
   if (typeof (globalThis as any).process !== "undefined" && (globalThis as any).process.env?.NODE_ENV === "test") {
     return "tauri";
   }
-  throw new Error("Unsupported platform: Clypra is built only for Tauri Desktop and Mobile/Capacitor.");
+  throw new Error("Unsupported platform: Videx is built only for Tauri Desktop and Mobile/Capacitor.");
 };
